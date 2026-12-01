@@ -181,7 +181,9 @@ export const TextbookReader: React.FC<TextbookReaderProps> = ({
     loadCoverage();
   }, [currentPage, currentEditionId, childId]);
 
-  // Arabic–English matches for this page's lines, keyed by "arabic line\u0000english line".
+  // Arabic–English matches for this page's lines, keyed by "arabic line\u0000english line". The Arabic
+  // is compared without vowel marks: the page may show a line with marks the stored match lacks.
+  const lineKey = (ar: string, en: string) => `${ar.replace(/[\u064B-\u065F\u0670]/g, '')}\u0000${en}`;
   const [lineMatches, setLineMatches] = useState<Map<string, AlignmentChunk[]>>(new Map());
   // What the audio is saying, so a line's English can light up with its spoken Arabic word.
   const [playback, setPlayback] = useState<{ text: string; index: number }>({ text: '', index: -1 });
@@ -197,7 +199,7 @@ export const TextbookReader: React.FC<TextbookReaderProps> = ({
     setReaderMatch(null);
     api.getPageAlignments(currentPage, currentEditionId, childId)
       .then((lines) => {
-        if (!cancelled) setLineMatches(new Map(lines.map((line) => [`${line.ar}\u0000${line.en}`, line.chunks])));
+        if (!cancelled) setLineMatches(new Map(lines.map((line) => [lineKey(line.ar, line.en), line.chunks])));
       })
       .catch(() => {});
     return () => {
@@ -616,7 +618,7 @@ export const TextbookReader: React.FC<TextbookReaderProps> = ({
                       const isCard = arLines.length >= 2 && arLines.some(isExampleLine);
                       // Matches exist only where the Arabic and English have the same lines.
                       const lineChunks = (lIdx: number): AlignmentChunk[] =>
-                        arLines.length === enLines.length ? lineMatches.get(`${arLines[lIdx]}\u0000${enLines[lIdx]}`) ?? [] : [];
+                        arLines.length === enLines.length ? lineMatches.get(lineKey(arLines[lIdx], enLines[lIdx])) ?? [] : [];
 
                       return (
                         <div

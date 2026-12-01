@@ -111,6 +111,23 @@ def run_scheduled_gemini_probe():
     return result
 
 
+def run_page_reread():
+    from backend.ai import gateway
+    from backend.database import SessionLocal
+    from backend.modules.curriculum import page_reread
+    if not gateway.available():
+        return None
+    db = SessionLocal()
+    try:
+        if page_reread.pending(db).first() is None:
+            return None
+        result = page_reread.batch(db)
+    finally:
+        db.close()
+    logger.info("Page re-read: %s", result)
+    return result
+
+
 def run_page_vowels():
     from backend.ai import gateway
     from backend.database import SessionLocal
@@ -140,6 +157,12 @@ def tick(now=None):
             run_demo_cleanup()
         except Exception as exc:
             logger.warning("Demo cleanup job failed: %s", exc)
+    # Re-read scanned book pages from their images (reading order, all classes, terms and chapters).
+    if _claim("page_reread", TICK_SECONDS - 30):
+        try:
+            run_page_reread()
+        except Exception as exc:
+            logger.warning("Page re-read job failed: %s", exc)
     # Vowel marks for scanned book pages, a few pages at a time (all classes, terms and chapters).
     if _claim("page_vowels", TICK_SECONDS - 30):
         try:

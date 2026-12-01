@@ -1,0 +1,83 @@
+"""Re-reading scanned pages from their images: safe replacement, teacher pages untouched."""
+import unittest
+from unittest.mock import patch
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from backend.ai.errors import AIUnavailable
+from backend.database import Base
+from backend.models import ScannedPage
+from backend.modules.curriculum import page_reread
+
+OLD = "لوزارة التربية والتعليم لا يسمح بإعادة\nأَكْتُبُ عمري أول يوم في المدرسة الجديدة"
+NEW = "قاموسي الْمُصَوَّر\nأَكْتُبُ\nعُمْرِي\nأَوَّلُ يَوْمٍ\nأَلْبَسُ الزِّيَّ الْمَدْرَسِيَّ\nأَسْمَعُ وَأَقْرَأُ"
+
+
+class RereadTests(unittest.TestCase):
+    def setUp(self):
+        self.engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+        Base.metadata.create_all(self.engine)
+        self.db = sessionmaker(bind=self.engine)()
+        for page, status in ((9, "automatic_extracted"), (8, "automatic_extracted"), (10, "reviewed")):
+            self.db.add(ScannedPage(book_edition_id="moe_gr3_vol1_2023", pdf_page=page, printed_page=page - 1,
+                                    ocr_text_ar=OLD, review_status=status))
+        self.db.commit()
+        self.image = patch.object(page_reread, "page_image", return_value=b"PNG")
+        self.image.start()
+
+    def tearDown(self):
+        self.image.stop()
+        self.db.close()
+        self.engine.dispose()
+
+    def page(self, n):
+        return self.db.query(ScannedPage).filter_by(pdf_page=n).one()
+
+    def test_pages_are_replaced_in_page_order_and_teacher_pages_are_left_alone(self):
+        seen = []
+
+        def read(image, page_label=""):
+            seen.append(page_label)
+            return NEW
+        with patch("backend.modules.curriculum.page_ocr.transcribe_page_image", side_effect=read):
+            result = page_reread.batch(self.db)
+        self.assertEqual(seen, ["moe_gr3_vol1_2023 p8", "moe_gr3_vol1_2023 p9"])
+        self.assertEqual(result, {"replaced": 2, "remaining": 0})
+        page = self.page(8)
+        self.assertEqual((page.ocr_text_ar, page.ocr_text_original, page.review_status, page.reread_status),
+                         (NEW, OLD, "ai_reread", "replaced"))
+        self.assertEqual(self.page(10).ocr_text_ar, OLD)   # a teacher-checked page is never re-read
+
+    def test_a_much_shorter_reading_is_not_used(self):
+        with patch("backend.modules.curriculum.page_ocr.transcribe_page_image", return_value="أَكْتُبُ عُمْرِي اليوم"):
+            page_reread.batch(self.db, max_pages=1)
+        page = self.page(8)
+        self.assertEqual((page.ocr_text_ar, page.reread_status, page.ocr_text_original), (OLD, "kept", None))
+
+    def test_the_batch_pauses_when_the_ai_is_unavailable(self):
+        with patch("backend.modules.curriculum.page_ocr.transcribe_page_image", side_effect=AIUnavailable("quota")):
+            result = page_reread.batch(self.db)
+        self.assertIn("paused", result)
+        self.assertEqual(result["remaining"], 2)    # nothing marked: tried again on the next run
+        self.assertIsNone(self.page(8).reread_at)
+
+    def test_a_page_without_an_image_is_skipped(self):
+        with patch.object(page_reread, "page_image", return_value=None):
+            page_reread.batch(self.db, max_pages=1)
+        self.assertEqual((self.page(8).reread_status, self.page(8).ocr_text_ar), ("no_image", OLD))
+
+    def test_the_original_text_can_be_restored(self):
+        with patch("backend.modules.curriculum.page_ocr.transcribe_page_image", return_value=NEW):
+            page_reread.batch(self.db, max_pages=1)
+        self.assertTrue(page_reread.restore_original(self.db, "moe_gr3_vol1_2023", 8))
+        page = self.page(8)
+        self.assertEqual((page.ocr_text_ar, page.reread_status), (OLD, "restored"))
+        self.assertFalse(page_reread.restore_original(self.db, "moe_gr3_vol1_2023", 8))
+        # A restored page is not re-read again.
+        self.assertEqual(page_reread.pending(self.db).count(), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

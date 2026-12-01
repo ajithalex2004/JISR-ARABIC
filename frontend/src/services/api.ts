@@ -679,10 +679,27 @@ export const api = {
     return res.json();
   },
 
-  async getOcrPage(pdfPage: number, editionId?: string) {
-    const query = editionId ? `?edition_id=${encodeURIComponent(editionId)}` : '';
+  /** A book page for Read & Decode. Pages outside the free first chapter need the term unlocked:
+   *  those fail with an error whose `status` is 402. */
+  async getOcrPage(pdfPage: number, editionId?: string, childId?: string) {
+    const params = new URLSearchParams();
+    if (editionId) params.set('edition_id', editionId);
+    if (childId) params.set('child_id', childId);
+    const query = params.toString() ? `?${params}` : '';
     const res = await authenticatedFetch(`${API_BASE}/api/admin/ocr-page/${pdfPage}${query}`);
+    if (res.status === 402) {
+      const data = await res.json().catch(() => ({}));
+      throw Object.assign(new Error(typeof data?.detail === 'string' ? data.detail : 'This page is locked'), { status: 402 });
+    }
     return res.json();
+  },
+
+  /** Read & Decode: the PDF pages of a book's free first chapter. */
+  async getReaderFreePages(editionId: string): Promise<number[]> {
+    const res = await fetch(`${API_BASE}/api/curriculum/reader/free-pages?edition_id=${encodeURIComponent(editionId)}`);
+    if (!res.ok) return [];
+    const data = await res.json().catch(() => ({}));
+    return Array.isArray(data?.pages) ? data.pages : [];
   },
 
   /** Stored Arabic–English word matches with one status, for teacher review (admins and tutors). */
@@ -706,8 +723,11 @@ export const api = {
   },
 
   /** Arabic–English matching chunks for the lines of a textbook page: [{ar, en, chunks}]. */
-  async getPageAlignments(pdfPage: number, editionId?: string): Promise<{ ar: string; en: string; chunks: { ar: number[]; en: number[] }[] }[]> {
-    const query = editionId ? `?edition_id=${encodeURIComponent(editionId)}` : '';
+  async getPageAlignments(pdfPage: number, editionId?: string, childId?: string): Promise<{ ar: string; en: string; chunks: { ar: number[]; en: number[] }[] }[]> {
+    const params = new URLSearchParams();
+    if (editionId) params.set('edition_id', editionId);
+    if (childId) params.set('child_id', childId);
+    const query = params.toString() ? `?${params}` : '';
     const res = await authenticatedFetch(`${API_BASE}/api/curriculum/page-alignments/${pdfPage}${query}`);
     if (!res.ok) return [];
     const data = await res.json();

@@ -169,8 +169,13 @@ class TestPageAlignments(unittest.TestCase):
         self.assertEqual(gen.call_count, 2)  # 12 + 8
         self.assertEqual(len(lines), 20)
 
-    def test_endpoint_requires_sign_in(self):
-        self.assertEqual(TestClient(app).get("/api/curriculum/page-alignments/14").status_code, 401)
+    def test_endpoint_follows_the_free_chapter(self):
+        from unittest.mock import patch
+        with patch("backend.modules.curriculum.access.free_chapter_pages", lambda edition_id, db: {14}), \
+                patch("backend.modules.curriculum.alignment.get_page_alignments", lambda db, page, edition: []):
+            client = TestClient(app)
+            self.assertEqual(client.get("/api/curriculum/page-alignments/14").status_code, 200)
+            self.assertEqual(client.get("/api/curriculum/page-alignments/30").status_code, 402)
 
 
 if __name__ == "__main__":

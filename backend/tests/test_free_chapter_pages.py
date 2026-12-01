@@ -68,11 +68,13 @@ class TestFreeChapterPages(unittest.TestCase):
             self.assertEqual(free_chapter_pages("moe_gr5_vol2_2023", db), set())
             self.assertEqual(free_chapter_pages("../etc", db), set())
 
-    def test_guests_read_only_the_free_chapter(self):
+    def test_only_the_free_chapter_is_open_without_a_paid_term(self):
         self.assertEqual(self.client.get("/api/admin/ocr-page/14").status_code, 200)
-        self.assertEqual(self.client.get("/api/admin/ocr-page/30").status_code, 401)
-        self.assertEqual(self.client.get("/api/admin/ocr-page/14?edition_id=moe_gr5_vol2_2023").status_code, 401)
-        self.assertEqual(self.client.get("/api/admin/ocr-page/30", headers=self.auth()).status_code, 200)
+        self.assertEqual(self.client.get("/api/admin/ocr-page/30").status_code, 402)
+        self.assertEqual(self.client.get("/api/admin/ocr-page/14?edition_id=moe_gr5_vol2_2023").status_code, 402)
+        # Signing in alone doesn't open the rest of the book: that needs the term unlocked.
+        self.assertEqual(self.client.get("/api/admin/ocr-page/14", headers=self.auth()).status_code, 200)
+        self.assertEqual(self.client.get("/api/admin/ocr-page/30", headers=self.auth()).status_code, 402)
 
     def test_lesson_package_names_its_book_and_pages(self):
         res = self.client.get("/api/curriculum/lesson/c1")

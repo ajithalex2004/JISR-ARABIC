@@ -51,27 +51,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
     // First in the menu; Stage A is free for everyone (signed-out visitors included).
     {
       id: 'foundation',
-      titleEn: 'Foundation in Basic Arabic',
+      titleEn: 'Foundation to Basic Arabic',
       titleAr: 'أساسيات اللغة العربية',
       icon: Blocks,
       badge: 'Stage A free',
       isView: (v: string) => v === 'foundation'
     },
     {
+      id: 'reader',
+      titleEn: 'Read & Decode Lessons',
+      titleAr: 'اقرأ وافهم الدروس',
+      icon: BookOpen,
+      badge: 'Ch. 1 free',
+      isView: (v: string) => v === 'reader'
+    },
+    {
       id: 'catalogue',
-      titleEn: 'Curriculum & Lessons',
-      titleAr: 'المنهاج والدروس',
+      titleEn: 'My Chapter Journey',
+      titleAr: 'رحلة الدروس',
       icon: BookOpen,
       badge: 'Ch. 1 Active',
       isView: (v: string) => v === 'catalogue' || v === 'lesson'
-    },
-    {
-      id: 'reader',
-      titleEn: 'Scanned Textbook (108 p.)',
-      titleAr: 'الكتاب المدرسي الممسوح',
-      icon: BookOpen,
-      badge: 'Ch. 1 Full (p. 6–15)',
-      isView: (v: string) => v === 'reader'
     },
     {
       id: 'mindmaps',

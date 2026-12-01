@@ -69,6 +69,33 @@ def free_chapter_pages(edition_id, db) -> set:
     return set(chapter_pages(lesson, db))
 
 
+def reader_page_allowed(db, actor, edition_id, pdf_page, child_id=None) -> bool:
+    """Read & Decode: the free first chapter's pages are open to everyone (visitors included);
+    the rest of a book needs that grade and term unlocked for the learner (or any of the parent's
+    children). Staff read every page."""
+    import re
+    if pdf_page in free_chapter_pages(edition_id, db):
+        return True
+    if actor is None:
+        return False
+    if actor.role in STAFF_ROLES or child_id == "admin_supervisor":
+        return True
+    match = re.fullmatch(r"moe_gr(\d{1,2})_vol(\d)_2023", edition_id or "moe_gr5_vol1_2023")
+    if not match:
+        return False
+    grade, term = int(match.group(1)), int(match.group(2))
+    if child_id:
+        require_child(db, actor, child_id)
+        child_ids = [child_id]
+    else:
+        from backend.modules.identity.access import visible_children
+        child_ids = [c.id for c in visible_children(db, actor)]
+    if not child_ids:
+        return False
+    return db.query(TermAccess).filter(TermAccess.child_id.in_(child_ids), TermAccess.grade == grade,
+                                       TermAccess.term == term, TermAccess.is_unlocked == True).first() is not None  # noqa: E712
+
+
 PRIVATE_FIELDS = frozenset({"correct_answer", "correct_index", "correct_option", "target_ar",
                             "model_answer", "model_answer_ar", "model_answer_en",
                             "solution_walkthrough", "solution_walkthrough_ar", "solution_walkthrough_en"})

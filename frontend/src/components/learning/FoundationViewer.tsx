@@ -654,7 +654,7 @@ export const FoundationViewer: React.FC<FoundationViewerProps> = ({ activeChild,
             </div>
             <p className="text-sm text-slate-700 mt-2"><Mixed text={lesson.summary_en} /></p>
             <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
-              <span className="text-xs font-bold text-slate-700 inline-flex items-center gap-1"><Languages className="w-4 h-4" /> Explain for parents in:</span>
+              <span className="text-xs font-bold text-slate-700 inline-flex items-center gap-1"><Languages className="w-4 h-4" /> Explanation for parents in:</span>
               <button type="button" aria-pressed={!parentLang} onClick={() => chooseParentLang('')} title="English (the lesson as written)"
                 className={`px-2.5 py-1 text-sm border ${!parentLang ? 'bg-emerald-900 text-white border-emerald-950' : 'bg-white border-slate-300 hover:border-emerald-700'}`}>
                 English
@@ -665,15 +665,6 @@ export const FoundationViewer: React.FC<FoundationViewerProps> = ({ activeChild,
                   {l.label}
                 </button>
               ))}
-              {onAskFahim && (
-                <button type="button"
-                  onClick={() => onAskFahim(`Please explain this Arabic rule simply, with two easy examples and English under each Arabic sentence: "${lesson.title_en}" (${lesson.title_ar}). ${lesson.summary_en}`)}
-                  className="ml-auto px-3 py-1.5 text-xs font-bold bg-gradient-to-r from-[#6C5CE7] to-[#8E44AD] text-white inline-flex items-center gap-1.5"
-                  title={askFahimLocked ? 'Ask Fahim is part of the paid plan' : 'Ask Fahim to explain this rule'}>
-                  {askFahimLocked ? <Lock className="w-3.5 h-3.5" /> : <Sparkles className="w-3.5 h-3.5 text-amber-300" />}
-                  Ask Fahim to explain this rule{askFahimLocked ? ' (paid plan)' : ''}
-                </button>
-              )}
             </div>
           </header>
 

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowRight, Blocks, CheckCircle2 } from 'lucide-react';
 import { api } from '../../services/api';
 import { tone } from '../common/cardTones';
-import { CertificatesPanel } from '../certificates/CertificatesPanel';
+import { CertificatesPanel } from '../certificate/CertificatesPanel';
 
 type CourseLesson = { id: string; title_en: string; title_ar: string };
 type CourseStage = { id: string; title_en: string; title_ar: string; lessons: CourseLesson[] };

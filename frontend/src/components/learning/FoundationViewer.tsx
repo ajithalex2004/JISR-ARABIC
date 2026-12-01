@@ -6,7 +6,7 @@ import { ArabicWordSpans } from '../audio/ArabicWordSpans';
 import { ChildProfile } from '../../types';
 import { tone } from '../common/cardTones';
 import { UpgradeCard } from '../payment/UpgradeCard';
-import { CertificatesPanel } from '../certificates/CertificatesPanel';
+import { CertificatesPanel } from '../certificate/CertificatesPanel';
 import { WordSplitter } from './WordSplitter';
 import { LetterGamesRound, gameWords } from './LetterGames';
 

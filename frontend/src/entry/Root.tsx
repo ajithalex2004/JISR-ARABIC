@@ -5,7 +5,7 @@ import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 const App = lazy(() => import('../App'));
 const Landing = lazy(() => import('../components/landing/Landing'));
 const LegalPage = lazy(() => import('../components/legal/LegalPage'));
-const CertificatePage = lazy(() => import('../components/certificates/CertificatePage'));
+const CertificatePage = lazy(() => import('../components/certificate/CertificatePage'));
 
 // Public pages the app stores link to (privacy policy, account deletion). Kept out of the app chunk.
 const LEGAL_PATHS: Record<string, 'privacy' | 'delete-account'> = { '/privacy': 'privacy', '/delete-account': 'delete-account' };

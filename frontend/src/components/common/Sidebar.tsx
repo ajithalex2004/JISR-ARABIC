@@ -51,7 +51,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     // First in the menu; Stage A is free for everyone (signed-out visitors included).
     {
       id: 'foundation',
-      titleEn: 'Foundation in Basic Arabic',
+      titleEn: 'Foundation to Basic Arabic',
       titleAr: 'أساسيات اللغة العربية',
       icon: Blocks,
       badge: 'Stage A free',

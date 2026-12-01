@@ -203,6 +203,42 @@ export const api = {
     if (!res.ok) throw new Error(await parseErrorDetail(res, 'Could not export'));
     return res.json() as Promise<{ title: string; columns: string[]; rows: (string | number | null)[][] }>;
   },
+  /** Page re-reading (scanned pages read again from their images): progress, books, pages. */
+  async adminPageRereadStatus() {
+    const res = await authenticatedFetch(`${API_BASE}/api/admin/page-reread/status`);
+    if (!res.ok) throw new Error(await parseErrorDetail(res, 'Could not load the re-reading progress'));
+    return res.json();
+  },
+  async adminPageRereadBooks() {
+    const res = await authenticatedFetch(`${API_BASE}/api/admin/page-reread/books`);
+    if (!res.ok) throw new Error(await parseErrorDetail(res, 'Could not load the books'));
+    return res.json();
+  },
+  async adminPageRereadPages(filters: { edition_id?: string; outcome?: string; free_only?: boolean }) {
+    const params = new URLSearchParams();
+    if (filters.edition_id) params.set('edition_id', filters.edition_id);
+    if (filters.outcome) params.set('outcome', filters.outcome);
+    if (filters.free_only) params.set('free_only', 'true');
+    params.set('limit', '500');
+    const res = await authenticatedFetch(`${API_BASE}/api/admin/page-reread/pages?${params}`);
+    if (!res.ok) throw new Error(await parseErrorDetail(res, 'Could not load the pages'));
+    return res.json();
+  },
+  async adminPageRereadPage(editionId: string, pdfPage: number) {
+    const res = await authenticatedFetch(`${API_BASE}/api/admin/page-reread/${encodeURIComponent(editionId)}/${pdfPage}`);
+    if (!res.ok) throw new Error(await parseErrorDetail(res, 'Could not load the page'));
+    return res.json();
+  },
+  async adminPageRereadRun(editionId: string, pdfPage: number) {
+    const res = await authenticatedFetch(`${API_BASE}/api/admin/page-reread/${encodeURIComponent(editionId)}/${pdfPage}/run`, { method: 'POST' });
+    if (!res.ok) throw new Error(await parseErrorDetail(res, 'Could not re-read the page'));
+    return res.json();
+  },
+  async adminPageRereadRestore(editionId: string, pdfPage: number) {
+    const res = await authenticatedFetch(`${API_BASE}/api/admin/page-reread/${encodeURIComponent(editionId)}/${pdfPage}/restore`, { method: 'POST' });
+    if (!res.ok) throw new Error(await parseErrorDetail(res, 'Could not restore the page'));
+    return res.json();
+  },
   /** Which upgrade prompts are shown, clicked and lead to payments. */
   async adminUpgradeReport(days = 30) {
     const res = await authenticatedFetch(`${API_BASE}/api/admin/upgrade-report?days=${days}`);

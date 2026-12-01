@@ -122,3 +122,79 @@ def restore_original(db: Session, edition_id: str, pdf_page: int) -> bool:
     page.reread_status = "restored"
     db.commit()
     return True
+
+
+# --- Admin screen -----------------------------------------------------------------------------
+
+def _outcome(page) -> str:
+    if page.review_status == "reviewed":
+        return "teacher_checked"
+    return page.reread_status or "not_yet"
+
+
+def books_summary(db: Session) -> list:
+    """Each book with its page count and pages per outcome."""
+    from backend.models import ScannedPage
+    books: dict = {}
+    for edition, review, status in db.query(ScannedPage.book_edition_id, ScannedPage.review_status,
+                                            ScannedPage.reread_status):
+        row = books.setdefault(edition, {"edition_id": edition, "pages": 0, "outcomes": {}})
+        row["pages"] += 1
+        key = "teacher_checked" if review == "reviewed" else (status or "not_yet")
+        row["outcomes"][key] = row["outcomes"].get(key, 0) + 1
+    return sorted(books.values(), key=lambda b: _book_order(b["edition_id"]))
+
+
+def _book_order(edition_id: str):
+    m = re.fullmatch(r"moe_gr(\d{1,2})_vol(\d)_\d{4}", edition_id or "")
+    return (int(m.group(1)), int(m.group(2)), edition_id) if m else (99, 9, edition_id or "")
+
+
+def list_pages(db: Session, *, edition_id: Optional[str] = None, outcome: Optional[str] = None,
+               free_only: bool = False, limit: int = 200) -> list:
+    from backend.models import ScannedPage
+    from backend.modules.curriculum.access import free_chapter_pages
+    q = db.query(ScannedPage)
+    if edition_id:
+        q = q.filter(ScannedPage.book_edition_id == edition_id)
+    rows = q.order_by(ScannedPage.book_edition_id, ScannedPage.pdf_page).all()
+    free: dict = {}
+    out = []
+    for page in rows:
+        if free_only:
+            if page.book_edition_id not in free:
+                free[page.book_edition_id] = free_chapter_pages(page.book_edition_id, db)
+            if page.pdf_page not in free[page.book_edition_id]:
+                continue
+        if outcome and _outcome(page) != outcome:
+            continue
+        out.append({"edition_id": page.book_edition_id, "pdf_page": page.pdf_page,
+                    "printed_page": page.printed_page, "outcome": _outcome(page),
+                    "reread_at": page.reread_at.isoformat() if page.reread_at else None,
+                    "has_original": page.ocr_text_original is not None})
+    out.sort(key=lambda p: (_book_order(p["edition_id"]), p["pdf_page"]))
+    return out[:max(1, min(limit, 1000))]
+
+
+def page_detail(db: Session, edition_id: str, pdf_page: int) -> Optional[dict]:
+    from backend.models import ScannedPage
+    page = db.query(ScannedPage).filter(ScannedPage.book_edition_id == edition_id,
+                                        ScannedPage.pdf_page == pdf_page).first()
+    if page is None:
+        return None
+    return {"edition_id": edition_id, "pdf_page": pdf_page, "printed_page": page.printed_page,
+            "outcome": _outcome(page), "review_status": page.review_status,
+            "reread_at": page.reread_at.isoformat() if page.reread_at else None,
+            "reviewed_at": page.reviewed_at.isoformat() if page.reviewed_at else None,
+            "text": page.ocr_text_ar or "", "original_text": page.ocr_text_original,
+            "has_image": page_image(edition_id, pdf_page) is not None}
+
+
+def reread_now(db: Session, edition_id: str, pdf_page: int) -> Optional[str]:
+    """Re-read one page at once (admin button). None when the page doesn't exist."""
+    from backend.models import ScannedPage
+    page = db.query(ScannedPage).filter(ScannedPage.book_edition_id == edition_id,
+                                        ScannedPage.pdf_page == pdf_page).first()
+    if page is None:
+        return None
+    return reread_page(db, page)

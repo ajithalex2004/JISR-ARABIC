@@ -10,6 +10,7 @@ import WordReviewQueue from './WordReviewQueue';
 import { BookletsAdmin } from './BookletsAdmin';
 import { NativeAudioAdmin } from './NativeAudioAdmin';
 import { UpgradeReportAdmin } from './UpgradeReportAdmin';
+import { PageRereadAdmin } from './PageRereadAdmin';
 
 type TabProps = { openParent: (email: string) => void; parentQuery: string };
 
@@ -22,6 +23,7 @@ const TABS = [
   { key: 'promos', label: 'Promo codes', render: () => <PromoCodesAdmin /> },
   { key: 'content', label: 'Content', render: () => <ContentProgress /> },
   { key: 'booklets', label: 'Study booklets', render: () => <BookletsAdmin /> },
+  { key: 'pages', label: 'Page re-reading', render: () => <PageRereadAdmin /> },
   { key: 'audio', label: 'Native audio', render: () => <NativeAudioAdmin /> },
   { key: 'words', label: 'Word meanings', render: () => <WordReviewQueue /> },
   { key: 'health', label: 'System health', render: () => <SystemHealth /> },

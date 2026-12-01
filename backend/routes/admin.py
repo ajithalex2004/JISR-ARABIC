@@ -643,6 +643,50 @@ def page_reread_status(db: Session = Depends(get_db), actor: Principal = Depends
     rows = db.query(ScannedPage.reread_status, func.count(ScannedPage.id)).group_by(ScannedPage.reread_status).all()
     return {"by_outcome": {(status or "not_yet"): count for status, count in rows}, "remaining": pending(db).count()}
 
+@router.get('/page-reread/books')
+def page_reread_books(db: Session = Depends(get_db), actor: Principal = Depends(get_current_user)):
+    """Every scanned book with its pages per re-read outcome."""
+    require_roles(actor, ('admin', 'tutor'))
+    from backend.modules.curriculum.page_reread import books_summary
+    return {"books": books_summary(db)}
+
+@router.get('/page-reread/pages')
+def page_reread_pages(edition_id: Optional[str] = None, outcome: Optional[str] = None, free_only: bool = False,
+                      limit: int = 200, db: Session = Depends(get_db), actor: Principal = Depends(get_current_user)):
+    """Scanned pages with their re-read outcome (filter by book, outcome, free first chapter)."""
+    require_roles(actor, ('admin', 'tutor'))
+    from backend.modules.curriculum.page_reread import list_pages
+    return {"pages": list_pages(db, edition_id=edition_id, outcome=outcome, free_only=free_only, limit=limit)}
+
+@router.get('/page-reread/{edition_id}/{pdf_page}')
+def page_reread_page(edition_id: str, pdf_page: int, db: Session = Depends(get_db),
+                     actor: Principal = Depends(get_current_user)):
+    """One page: its current text, the text it had before it was re-read, and its outcome."""
+    require_roles(actor, ('admin', 'tutor'))
+    from backend.modules.curriculum.page_reread import page_detail
+    found = page_detail(db, edition_id, pdf_page)
+    if found is None:
+        raise HTTPException(status_code=404, detail='This page has no stored text')
+    return found
+
+@router.post('/page-reread/{edition_id}/{pdf_page}/run')
+def page_reread_run(edition_id: str, pdf_page: int, db: Session = Depends(get_db),
+                    actor: Principal = Depends(get_current_user)):
+    """Re-read one page from its image now."""
+    require_roles(actor, ('admin',))
+    from backend.ai.errors import AIUnavailable
+    from backend.modules.curriculum.page_reread import page_detail, reread_now
+    current = page_detail(db, edition_id, pdf_page)
+    if current is None:
+        raise HTTPException(status_code=404, detail='This page has no stored text')
+    if current["outcome"] == "teacher_checked":
+        raise HTTPException(status_code=409, detail='A teacher has checked this page; it is not re-read')
+    try:
+        outcome = reread_now(db, edition_id, pdf_page)
+    except AIUnavailable as exc:
+        raise HTTPException(status_code=503, detail=f'The AI is not available right now: {exc}')
+    return {"success": True, "outcome": outcome, "page": page_detail(db, edition_id, pdf_page)}
+
 @router.post('/page-reread/{edition_id}/{pdf_page}/restore')
 def page_reread_restore(edition_id: str, pdf_page: int, db: Session = Depends(get_db),
                         actor: Principal = Depends(get_current_user)):

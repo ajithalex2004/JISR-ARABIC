@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { BookOpen, Volume2, FileText, Sparkles, ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { BookOpen, Volume2, FileText, Sparkles, ChevronDown, ChevronUp, Loader2, Lock } from 'lucide-react';
+import { useUpgrade } from '../payment/UpgradeCard';
 import { api, API_BASE } from '../../services/api';
 import { audioManager } from '../../services/audio';
 import { ArabicWordSpans } from '../audio/ArabicWordSpans';
@@ -94,7 +95,22 @@ export const TextbookReader: React.FC<TextbookReaderProps> = ({
   const [showCoverageModal, setShowCoverageModal] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<'split' | 'text' | 'image'>('split');
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [chapters, setChapters] = useState<Array<{ page: number; title: string }>>([]);
+  const [chapters, setChapters] = useState<Array<{ page: number; title: string; locked?: boolean }>>([]);
+  // Read & Decode: each book's free first chapter is open to everyone; other pages need the term unlocked.
+  const childId = activeChild?.id;
+  const upgrade = useUpgrade();
+  const [lockedPage, setLockedPage] = useState<number | null>(null);
+  const [freePages, setFreePages] = useState<number[]>([]);
+  const shownPage = useRef(false);  // a page was shown in this book (else a locked start page jumps to the free chapter)
+  // The free chapter is in each class's Term 1 book.
+  const freeEditionId = `moe_gr${grade}_vol1_2023`;
+  useEffect(() => { shownPage.current = false; }, [currentEditionId]);
+  useEffect(() => {
+    let cancelled = false;
+    setFreePages([]);
+    api.getReaderFreePages(freeEditionId).then((pages) => { if (!cancelled) setFreePages(pages); }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [freeEditionId]);
   const [expandedAnswers, setExpandedAnswers] = useState<Record<number, boolean>>({});
   const [loadingAnswers, setLoadingAnswers] = useState<Record<number, boolean>>({});
   const [dynamicAnswers, setDynamicAnswers] = useState<Record<number, any>>({});
@@ -141,17 +157,18 @@ export const TextbookReader: React.FC<TextbookReaderProps> = ({
 
   useEffect(() => {
     api
-      .getLessons(grade, term)
+      .getLessons(grade, term, childId)
       .then((lessons: any[]) => {
         setChapters(
           (lessons || []).map((lesson) => ({
             page: Number(lesson.start_page || 1),
-            title: `${lesson.title_en || 'Chapter'} (${lesson.title_ar || ''})`
+            title: `${lesson.is_accessible === false ? '🔒 ' : ''}${lesson.title_en || 'Chapter'} (${lesson.title_ar || ''})`,
+            locked: lesson.is_accessible === false
           }))
         );
       })
       .catch(() => setChapters([]));
-  }, [grade, term]);
+  }, [grade, term, childId]);
 
   useEffect(() => {
     if (initialPage) {
@@ -162,7 +179,7 @@ export const TextbookReader: React.FC<TextbookReaderProps> = ({
   useEffect(() => {
     loadPage(currentPage);
     loadCoverage();
-  }, [currentPage, currentEditionId]);
+  }, [currentPage, currentEditionId, childId]);
 
   // Arabic–English matches for this page's lines, keyed by "arabic line\u0000english line".
   const [lineMatches, setLineMatches] = useState<Map<string, AlignmentChunk[]>>(new Map());
@@ -178,7 +195,7 @@ export const TextbookReader: React.FC<TextbookReaderProps> = ({
     let cancelled = false;
     setLineMatches(new Map());
     setReaderMatch(null);
-    api.getPageAlignments(currentPage, currentEditionId)
+    api.getPageAlignments(currentPage, currentEditionId, childId)
       .then((lines) => {
         if (!cancelled) setLineMatches(new Map(lines.map((line) => [`${line.ar}\u0000${line.en}`, line.chunks])));
       })
@@ -186,15 +203,28 @@ export const TextbookReader: React.FC<TextbookReaderProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [currentPage, currentEditionId]);
+  }, [currentPage, currentEditionId, childId]);
 
   const loadPage = async (page: number) => {
     setIsLoading(true);
     try {
-      const data = await api.getOcrPage(page, currentEditionId);
+      const data = await api.getOcrPage(page, currentEditionId, childId);
       setPageData(data);
+      setLockedPage(null);
+      shownPage.current = true;
     } catch (e) {
-      console.error('Failed to load page:', e);
+      if ((e as { status?: number })?.status === 402) {
+        // Opening on a locked page (e.g. the book's cover): go to the free chapter instead.
+        const free = shownPage.current ? [] : await api.getReaderFreePages(currentEditionId).catch(() => []);
+        if (free.length && !free.includes(page)) {
+          setCurrentPage(free[0]);
+          return;
+        }
+        setLockedPage(page);
+        setPageData(null);
+      } else {
+        console.error('Failed to load page:', e);
+      }
     } finally {
       setIsLoading(false);
     }
@@ -387,8 +417,32 @@ export const TextbookReader: React.FC<TextbookReaderProps> = ({
         </div>
       </div>
 
+      {/* A page outside the free chapter, for a term that isn't unlocked */}
+      {lockedPage !== null && (
+        <div role="status" className="sharp-card p-6 border-2 border-amber-500 bg-amber-50 text-center space-y-3">
+          <Lock className="w-8 h-8 text-amber-700 mx-auto" />
+          <h2 className="text-lg font-black text-slate-900">This page is in a locked chapter</h2>
+          <p className="text-sm text-slate-700 max-w-xl mx-auto">
+            Chapter 1 of every class is free to read and decode. Unlock Term {term} to read every page of the book,
+            with the translation and audio for each sentence.
+          </p>
+          <div className="flex flex-wrap justify-center gap-2">
+            {freePages.length > 0 && (
+              <button type="button" onClick={() => { setTerm(1); setCurrentPage(freePages[0]); }}
+                className="px-4 py-2 text-sm font-bold border-2 border-emerald-900 text-emerald-900 bg-white">
+                Read Chapter 1 free
+              </button>
+            )}
+            <button type="button" onClick={() => upgrade.open({ reason: 'term', grade, term, source: 'reader_locked_page' })}
+              className="px-4 py-2 text-sm font-bold bg-emerald-900 text-white">
+              Unlock Term {term}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Reader Body */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className={`grid grid-cols-1 lg:grid-cols-12 gap-6 ${lockedPage !== null ? 'hidden' : ''}`}>
         {/* Chapter index removed; navigation is provided by the top Chapter selector. */}
         <div className="hidden">
           {/* Chapter 1 Pages Card */}

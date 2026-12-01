@@ -634,17 +634,16 @@ def get_quality_report(db: Session = Depends(get_db), actor: Principal = Depends
     return service.get_quality_report(db=db)
 
 @router.get('/ocr-page/{pdf_page}')
-def get_ocr_page(pdf_page: int, edition_id: str | None = None, db: Session = Depends(get_db),
-                 actor: Optional[Principal] = Depends(get_optional_user)):
+def get_ocr_page(pdf_page: int, edition_id: str | None = None, child_id: Optional[str] = None,
+                 db: Session = Depends(get_db), actor: Optional[Principal] = Depends(get_optional_user)):
     """Fetch OCR transcription, image reference, and confidence for a book page.
 
-    The processed text and translations are the platform's own work, so they need a login,
-    except the pages of a book's free first chapter (Term 1), which guests may read like the
-    lesson itself; page images stay public (scans of the published Ministry books)."""
-    if actor is None:
-        from backend.modules.curriculum.access import free_chapter_pages
-        if pdf_page not in free_chapter_pages(edition_id, db):
-            raise HTTPException(status_code=401, detail='Sign in to read this page')
+    Read & Decode: each book's free first chapter (Term 1) is open to everyone, visitors
+    included; the rest of a book opens with that term unlocked (402 otherwise). Page images
+    stay public (scans of the published Ministry books)."""
+    from backend.modules.curriculum.access import reader_page_allowed
+    if not reader_page_allowed(db, actor, edition_id, pdf_page, child_id):
+        raise HTTPException(status_code=402, detail='This page is in a locked chapter. Chapter 1 is free; unlock the term to read the rest.')
     return service.get_ocr_page(pdf_page=pdf_page, edition_id=edition_id, db=db)
 
 class SolveQuestionPayload(BaseModel):

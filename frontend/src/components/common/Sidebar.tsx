@@ -58,20 +58,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
       isView: (v: string) => v === 'foundation'
     },
     {
-      id: 'catalogue',
-      titleEn: 'Curriculum & Lessons',
-      titleAr: 'المنهاج والدروس',
-      icon: BookOpen,
-      badge: 'Ch. 1 Active',
-      isView: (v: string) => v === 'catalogue' || v === 'lesson'
-    },
-    {
       id: 'reader',
       titleEn: 'Read & Decode Lessons',
       titleAr: 'اقرأ وافهم الدروس',
       icon: BookOpen,
-      badge: 'Ch. 1 Full (p. 6–15)',
+      badge: 'Ch. 1 free',
       isView: (v: string) => v === 'reader'
+    },
+    {
+      id: 'catalogue',
+      titleEn: 'My Chapter Journey',
+      titleAr: 'رحلة الدروس',
+      icon: BookOpen,
+      badge: 'Ch. 1 Active',
+      isView: (v: string) => v === 'catalogue' || v === 'lesson'
     },
     {
       id: 'mindmaps',

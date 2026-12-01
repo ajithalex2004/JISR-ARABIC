@@ -5,6 +5,7 @@ from backend.api.dependencies import get_current_user, get_optional_user
 from backend.modules.identity.access import Principal, require_child, optional_child, require_roles, FAMILY_ROLES, PARENT_ROLES, STAFF_ROLES
 """HTTP adapter: request parsing, dependency injection, and service delegation."""
 from fastapi import APIRouter, Depends, HTTPException, Query
+from backend.errors import ApplicationError
 from backend.schemas import SubmitDiagnosticRequest, OnboardingProfileUpdateRequest, ActiveGradeRequest, AlignmentRequest, WordGlossesRequest
 from backend.modules.curriculum import service as service
 router = APIRouter(prefix='/api/curriculum', tags=['Curriculum'])
@@ -134,9 +135,18 @@ def sentence_alignments(payload: AlignmentRequest, db: Session=Depends(get_db)):
     from backend.modules.curriculum.alignment import get_alignments
     return {"alignments": get_alignments(db, [(p.ar, p.en) for p in payload.pairs])}
 
+@router.get('/reader/free-pages')
+def reader_free_pages(edition_id: Optional[str] = Query(None, max_length=80), db: Session = Depends(get_db)):
+    """Read & Decode: the PDF pages of a book's free first chapter (open to everyone)."""
+    from backend.modules.curriculum.access import free_chapter_pages
+    return {"edition_id": edition_id, "pages": sorted(free_chapter_pages(edition_id, db))}
+
 @router.get('/page-alignments/{pdf_page}')
-def page_alignments(pdf_page: int, edition_id: Optional[str]=Query(None, max_length=80), db: Session=Depends(get_db),
-                    actor: Principal=Depends(get_current_user)):
-    """Arabic-English matching chunks for the lines of a textbook page (signed-in users, like the page text)."""
+def page_alignments(pdf_page: int, edition_id: Optional[str]=Query(None, max_length=80), child_id: Optional[str]=None,
+                    db: Session=Depends(get_db), actor: Optional[Principal]=Depends(get_optional_user)):
+    """Arabic-English matching chunks for the lines of a textbook page (same access as the page text)."""
+    from backend.modules.curriculum.access import reader_page_allowed
     from backend.modules.curriculum.alignment import get_page_alignments
+    if not reader_page_allowed(db, actor, edition_id, pdf_page, child_id):
+        raise ApplicationError(402, 'This page is in a locked chapter.')
     return {"lines": get_page_alignments(db, pdf_page, edition_id)}

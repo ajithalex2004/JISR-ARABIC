@@ -33,6 +33,9 @@ import { User, ChildProfile, AuthResponse, LearningPlan } from './types';
 import { api, API_BASE } from './services/api';
 import { goToWelcome } from './entry/Root';
 
+// Sections a signed-out visitor can open: each shows their class's free Chapter 1 (the rest asks them to sign up).
+const GUEST_SECTIONS = ['reader', 'mindmaps', 'malazim'];
+
 export function App() {
   const [accessNotice, setAccessNotice] = useState('');
   useEffect(() => {
@@ -226,8 +229,10 @@ export function App() {
     return () => { alive = false; };
   }, [isGuest, guestGrade]);
   useEffect(() => {
-    // Guests stay on their free chapter, except in Foundation in Basic Arabic (Stage A is free for everyone).
-    if (isGuest && guestLessonId && currentView !== 'foundation' && (currentView !== 'lesson' || selectedLessonId !== guestLessonId)) {
+    // Guests stay on their free chapter, except in Foundation in Basic Arabic (Stage A is free for everyone)
+    // and the sections that open the free chapter too (Read & Decode, Mindmaps, Smart Study Booklets).
+    if (isGuest && guestLessonId && currentView !== 'foundation' && !GUEST_SECTIONS.includes(currentView)
+        && (currentView !== 'lesson' || selectedLessonId !== guestLessonId)) {
       setSelectedLessonId(guestLessonId);
       setCurrentView('lesson');
     }
@@ -237,7 +242,7 @@ export function App() {
     setIsAuthOpen(true);
   };
   const selectView = (view: string) => {
-    if (isGuest && view !== 'lesson' && view !== 'foundation') return promptSignup();
+    if (isGuest && view !== 'lesson' && view !== 'foundation' && !GUEST_SECTIONS.includes(view)) return promptSignup();
     setCurrentView(view);
   };
   // Ask Fahim is part of the paid plan: free-tier students and parents see it locked and get the
@@ -443,7 +448,7 @@ export function App() {
           </div>
         )}
         {currentView !== 'admin' && (((currentView === 'tutor' || currentView === 'word-matches') && !['tutor', 'admin'].includes(user?.role || '')) || (currentView === 'parent' && !['parent', 'admin'].includes(user?.role || ''))) && <div role="alert" className="m-4 border border-amber-500 bg-amber-50 p-4">This page is not available for your account. Please sign in with the appropriate role.</div>}
-        {isGuest && currentView !== 'lesson' && currentView !== 'foundation' && (
+        {isGuest && currentView !== 'lesson' && currentView !== 'foundation' && !GUEST_SECTIONS.includes(currentView) && (
           <div role="status" className="m-8 text-center text-slate-600">Opening your free chapter…</div>
         )}
         {currentView === 'catalogue' && !isGuest && (
@@ -469,7 +474,6 @@ export function App() {
             backLabel={isGuest ? 'Back to home' : undefined}
             showContentVersion={user?.role === 'admin'}
             onOpenReader={(page) => {
-              if (isGuest) return promptSignup();
               if (page) setReaderInitialPage(page);
               setCurrentView('reader');
             }}

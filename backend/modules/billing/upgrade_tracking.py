@@ -34,6 +34,7 @@ SOURCE_LABELS = {
     "subscriptions": "My Subscriptions",
     "parent_dashboard": "Parent Dashboard: plans",
     "store_app": "Mobile app Buy button",
+    "reader_locked_page": "Read & Decode: locked page",
     "other": "Other",
 }
 

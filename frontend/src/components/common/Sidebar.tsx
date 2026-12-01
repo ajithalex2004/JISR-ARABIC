@@ -67,8 +67,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
     {
       id: 'reader',
-      titleEn: 'Scanned Textbook (108 p.)',
-      titleAr: 'الكتاب المدرسي الممسوح',
+      titleEn: 'Read & Decode Lessons',
+      titleAr: 'اقرأ وافهم الدروس',
       icon: BookOpen,
       badge: 'Ch. 1 Full (p. 6–15)',
       isView: (v: string) => v === 'reader'

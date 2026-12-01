@@ -221,8 +221,8 @@ class TestAdminParentsAndPayments(unittest.TestCase):
         self.assertIn("Ann Maria (G6)", parents["rows"][0][7])
 
         payments = self.client.get("/api/admin/export/payments?status=refunded", headers=headers).json()
-        self.assertEqual([r[14] for r in payments["rows"]], ["RCPT-3"])
-        self.assertEqual(payments["rows"][0][16], "refunded")
+        self.assertEqual([r[15] for r in payments["rows"]], ["RCPT-3"])
+        self.assertEqual(payments["rows"][0][17], "refunded")
         self.assertEqual(len(self.client.get("/api/admin/export/payments", headers=headers).json()["rows"]), 4)
 
         self.assertEqual(self.client.get("/api/admin/export/teachers", headers=headers).status_code, 404)

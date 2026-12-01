@@ -61,12 +61,12 @@ def _payments(filters, actor, db):
         actor=actor, db=db, q=filters.get("q"), method=filters.get("method"), status=filters.get("status"),
         parent_id=filters.get("parent_id"), days=int(days) if days else None, limit=None)
     columns = ["Date", "Parent", "Parent email", "Student", "Grade", "Term", "Package", "Amount", "VAT",
-               "Discount", "Currency", "Method", "Voucher code", "Promo code", "Receipt no.", "Tax invoice no.",
+               "Discount", "Currency", "Amount (USD equivalent)", "Method", "Voucher code", "Promo code", "Receipt no.", "Tax invoice no.",
                "Status", "Refunded on"]
     return "Payments", columns, [[
         (p["created_at"] or "")[:16].replace("T", " "), p["parent_name"] or "", p["parent_email"] or "",
-        p["child_name"] or "", p["grade"] or "", p["term"] or "", p["package_type"] or "", p["amount_usd"],
-        p["vat_amount_usd"], p["discount_amount_usd"], p["currency"], p["payment_method"] or "",
+        p["child_name"] or "", p["grade"] or "", p["term"] or "", p["package_type"] or "", p["amount"],
+        p["vat_amount"], p["discount_amount"], p["currency"], p["amount_usd"], p["payment_method"] or "",
         p["voucher_code"] or "", p["promo_code"] or "", p["receipt_number"] or "",
         p["tax_invoice_number"] or "", p["status"] or "", _date(p["refunded_at"]),
     ] for p in data["payments"]]

@@ -472,10 +472,20 @@ export interface WeeklyDigestData {
 }
 
 // --- Monetization & Invoicing Interfaces ---
+/** The currencies a parent can pay in. */
+export type PayCurrency = 'USD' | 'AED';
+
 export interface TaxInvoiceItem {
   description_ar: string;
   description_en: string;
   qty: number;
+  // In the invoice currency (what the parent paid in); the *_usd fields are USD equivalents.
+  currency?: PayCurrency;
+  unit_price?: number;
+  discount?: number;
+  taxable_amount?: number;
+  vat_amount?: number;
+  total?: number;
   unit_price_usd: number;
   discount_usd: number;
   taxable_amount_usd: number;
@@ -496,6 +506,13 @@ export interface TaxInvoiceData {
   grade: number;
   package_type: string;
   payment_method: string;
+  // The invoice currency and its amounts; AED figures for the UAE VAT return.
+  currency?: PayCurrency;
+  subtotal?: number;
+  vat_amount?: number;
+  total?: number;
+  subtotal_aed?: number;
+  vat_amount_aed?: number;
   currency_usd: string;
   currency_aed: string;
   fx_rate: number;
@@ -519,6 +536,9 @@ export interface PaymentReceipt {
   vat_amount_usd: number;
   amount_aed: number;
   currency: string;
+  /** What was charged, in `currency`. */
+  amount?: number;
+  vat_amount?: number;
   status: string;
   payment_method: string;
   card_last4?: string;
@@ -534,6 +554,16 @@ export interface PaymentReceipt {
 export interface PriceQuote {
   terms: number[];
   package_type: 'term' | 'annual';
+  // In the chosen currency; the *_usd fields are USD equivalents.
+  currency: PayCurrency;
+  list_price: number;
+  annual_discount: number;
+  promo_discount: number;
+  discount: number;
+  total: number;
+  subtotal: number;
+  vat: number;
+  renewal_price?: number | null;
   list_price_usd: number;
   annual_discount_usd: number;
   promo_discount_usd: number;
@@ -560,6 +590,9 @@ export interface Subscription {
   next_term: number | null;
   status: 'active' | 'past_due' | 'canceled' | 'incomplete';
   provider: string;
+  currency?: PayCurrency;
+  /** In `currency`. */
+  renewal_price?: number;
   renewal_price_usd: number;
   renewal_months: number;
   current_period_end: string | null;

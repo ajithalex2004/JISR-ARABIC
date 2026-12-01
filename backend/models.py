@@ -112,8 +112,14 @@ class PaymentTransaction(Base):
     subtotal_usd = Column(Numeric(10, 2), default=47.62)
     vat_amount_usd = Column(Numeric(10, 2), default=2.38)
     discount_amount_usd = Column(Numeric(10, 2), default=0.00)
-    amount_cents = Column(Integer, default=2000)
-    currency = Column(String(10), default="USD")
+    amount_cents = Column(Integer, default=2000)      # in the minor unit of `currency` (cents or fils)
+    currency = Column(String(10), default="USD")      # the currency charged: USD or AED
+    # The amounts actually charged, in `currency` (the *_usd columns are their USD equivalents).
+    # Empty on payments made before AED prices: those were charged in USD, so the *_usd columns apply.
+    paid_amount = Column(Numeric(10, 2), nullable=True)
+    paid_subtotal = Column(Numeric(10, 2), nullable=True)
+    paid_vat = Column(Numeric(10, 2), nullable=True)
+    paid_discount = Column(Numeric(10, 2), nullable=True)
     package_type = Column(String(50), default="term")  # term, annual
     status = Column(String(50), default="succeeded")
     payment_method = Column(String(50), default="card")  # card, voucher, school_license
@@ -665,7 +671,9 @@ class Subscription(Base):
     provider = Column(String(20), default="stripe")              # stripe | simulated
     provider_subscription_id = Column(String(128), unique=True, nullable=True)
     provider_customer_id = Column(String(128), nullable=True)
-    amount_usd = Column(Numeric(10, 2), nullable=True)           # renewal price
+    amount_usd = Column(Numeric(10, 2), nullable=True)           # renewal price (USD equivalent)
+    currency = Column(String(10), nullable=True)                 # USD or AED (empty: USD, from before AED prices)
+    renewal_amount = Column(Numeric(10, 2), nullable=True)       # renewal price in `currency`
     promo_code = Column(String(50), nullable=True)               # applied to the first payment only
     current_period_end = Column(DateTime, nullable=True)
     cancel_at_period_end = Column(Boolean, default=False)

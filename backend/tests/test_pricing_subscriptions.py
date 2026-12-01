@@ -148,6 +148,74 @@ class CheckoutAndSubscriptionsTest(unittest.TestCase):
         self.assertEqual((invoice["total_usd"], invoice["subtotal_usd"], invoice["vat_amount_usd"]), (20.0, 19.05, 0.95))
         self.assertIn("Terms 1, 2", invoice["items"][0]["description_en"])
 
+    # --- AED: every parent chooses USD or AED -------------------------------------------------
+
+    def test_aed_prices_and_quote(self):
+        prices = self.client.get("/api/payments/prices").json()["currencies"]
+        self.assertEqual((prices["AED"]["term"], prices["AED"]["annual"], prices["AED"]["annual_list"]), (37.0, 94.0, 111.0))
+        self.assertEqual(prices["USD"]["annual"], 25.5)
+        res = self.client.post("/api/payments/quote", headers=self._headers(),
+                               json={"child_id": "child_0", "plan": "annual", "promo_code": "jisr10", "currency": "AED"})
+        self.assertEqual(res.status_code, 200, res.text)
+        data = res.json()
+        self.assertEqual((data["currency"], data["list_price"], data["annual_discount"], data["promo_discount"], data["total"]),
+                         ("AED", 111.0, 17.0, 9.4, 84.6))
+        self.assertEqual(data["total_usd"], 23.04)          # its USD equivalent at the peg
+        two = self.client.post("/api/payments/quote", headers=self._headers(),
+                               json={"child_id": "child_0", "terms": [1, 2], "currency": "aed"}).json()
+        self.assertEqual(two["total"], 74.0)
+        bad = self.client.post("/api/payments/quote", headers=self._headers(),
+                               json={"child_id": "child_0", "terms": [1], "currency": "EUR"})
+        self.assertEqual(bad.status_code, 400)
+
+    def test_aed_payment_has_an_aed_tax_invoice_receipt_and_report(self):
+        data = self._checkout(3, terms=[1], currency="AED").json()
+        self.assertEqual((data["currency"], data["amount"]), ("AED", 37.0))
+        invoice = self.client.get(f"/api/payments/invoice/{data['receipt_number']}", headers=self._headers(3)).json()
+        self.assertEqual((invoice["currency"], invoice["total"], invoice["subtotal"], invoice["vat_amount"]),
+                         ("AED", 37.0, 35.24, 1.76))
+        self.assertEqual((invoice["total_aed"], invoice["vat_amount_aed"]), (37.0, 1.76))   # for the UAE VAT return
+        self.assertEqual(invoice["total_usd"], 10.07)
+        self.assertEqual(invoice["items"][0]["unit_price"], 37.0)
+        receipts = self.client.get("/api/payments/receipts", params={"child_id": "child_3"}, headers=self._headers(3)).json()
+        self.assertEqual((receipts[0]["currency"], receipts[0]["amount"]), ("AED", 37.0))
+        self._checkout(4, terms=[1])                        # and one in USD
+        summary = self.client.get("/api/admin/payments", headers=self._headers(email="admin@test.local")).json()["summary"]
+        self.assertEqual(summary["revenue_by_currency"], {"AED": 37.0, "USD": 10.0})
+        self.assertEqual(summary["revenue_usd"], 20.07)
+
+    def test_aed_auto_renew_renews_in_aed(self):
+        self._checkout(6, plan="annual", auto_renew=True, currency="AED")
+        sub = self.client.get("/api/payments/subscriptions", headers=self._headers(6)).json()[0]
+        self.assertEqual((sub["currency"], sub["renewal_price"]), ("AED", 94.0))
+        with self.session() as db:
+            subscriptions.renew_due_simulated(db, now=datetime.datetime.utcnow() + datetime.timedelta(days=370))
+            paid = db.query(PaymentTransaction).filter_by(child_id="child_6").order_by(PaymentTransaction.created_at).all()
+            self.assertEqual([(t.currency, float(t.paid_amount)) for t in paid], [("AED", 94.0), ("AED", 94.0)])
+
+    def test_stripe_checkout_session_in_aed(self):
+        session = self._stripe_checkout(plan="annual", currency="AED")
+        self.assertEqual(session["mode"], "payment")
+        self.assertEqual((session["line_items[0][price_data][currency]"], session["line_items[0][price_data][unit_amount]"]),
+                         ("aed", "9400"))
+        self.assertEqual((session["metadata[currency]"], session["adaptive_pricing[enabled]"]), ("AED", "false"))
+        renewing = self._stripe_checkout(plan="term", terms=[1], auto_renew=True, currency="AED")
+        self.assertEqual((renewing["line_items[0][price_data][currency]"], renewing["line_items[0][price_data][unit_amount]"]),
+                         ("aed", "3700"))
+        self.assertEqual(renewing["subscription_data[metadata][currency]"], "AED")
+
+    def test_stripe_aed_subscription_renewal_is_recorded_in_aed(self):
+        meta = {"child_id": "child_7", "parent_id": "parent_7", "grade": "5", "terms": "1,2,3", "plan": "annual",
+                "promo_code": "", "currency": "AED"}
+        invoice = {"id": "in_aed_1", "subscription": "sub_aed", "amount_paid": 9400, "currency": "aed",
+                   "subscription_details": {"metadata": meta}, "lines": {"data": [{"period": {"end": 1893456000}}]}}
+        self.assertEqual(self._webhook("invoice.paid", invoice, "evt_in_aed").status_code, 200)
+        with self.session() as db:
+            sub = db.query(Subscription).filter_by(provider_subscription_id="sub_aed").one()
+            self.assertEqual((sub.currency, float(sub.renewal_amount)), ("AED", 94.0))
+            txn = db.query(PaymentTransaction).filter_by(provider_event_id="in_aed_1").one()
+            self.assertEqual((txn.currency, float(txn.paid_amount), float(txn.amount_usd)), ("AED", 94.0, 25.6))
+
     # --- auto-renewing subscriptions (simulated) -------------------------------------------
 
     def test_annual_auto_renew_charges_again_and_unlocks_the_new_grade(self):
@@ -534,21 +602,31 @@ class CheckoutAndSubscriptionsTest(unittest.TestCase):
         self.assertEqual(parent.status_code, 403)
         self.assertEqual(self._unlocked("child_5"), 1)
 
-    def test_payments_are_recorded_in_usd_even_if_stripe_converted_them(self):
+    def test_payments_are_recorded_in_the_currency_charged(self):
         meta = {"flow": "checkout_v2", "child_id": "child_8", "parent_id": "parent_8", "grade": "5", "terms": "2",
-                "plan": "term", "promo_code": ""}
-        # Adaptive Pricing switched on in the Dashboard: the customer paid AED 36.73 for USD 10.00.
-        converted = {"id": "cs_aed", "mode": "payment", "payment_status": "paid", "currency": "aed", "amount_total": 3673,
-                     "currency_conversion": {"source_currency": "usd", "amount_total": 1000}, "metadata": meta}
-        self.assertEqual(self._webhook("checkout.session.completed", converted, "evt_aed").status_code, 200)
+                "plan": "term", "promo_code": "", "currency": "AED"}
+        # A parent who chose AED: recorded as AED 37.00, with its USD equivalent for reports.
+        aed = {"id": "cs_aed", "mode": "payment", "payment_status": "paid", "currency": "aed", "amount_total": 3700,
+               "metadata": meta}
+        self.assertEqual(self._webhook("checkout.session.completed", aed, "evt_aed").status_code, 200)
         with self.session() as db:
             txn = db.query(PaymentTransaction).filter_by(provider_event_id="cs_aed").one()
+            self.assertEqual((txn.currency, float(txn.paid_amount), float(txn.paid_vat)), ("AED", 37.0, 1.76))
+            self.assertEqual(float(txn.amount_usd), 10.07)
+            self.assertEqual(txn.amount_cents, 3700)
+        # Adaptive Pricing switched on in the Dashboard: paid in EUR for USD 10.00, so recorded as USD 10.00.
+        converted = {"id": "cs_eur_usd", "mode": "payment", "payment_status": "paid", "currency": "eur", "amount_total": 925,
+                     "currency_conversion": {"source_currency": "usd", "amount_total": 1000},
+                     "metadata": {**meta, "child_id": "child_9", "parent_id": "parent_9", "currency": "USD"}}
+        self.assertEqual(self._webhook("checkout.session.completed", converted, "evt_eur_usd").status_code, 200)
+        with self.session() as db:
+            txn = db.query(PaymentTransaction).filter_by(provider_event_id="cs_eur_usd").one()
             self.assertEqual((float(txn.amount_usd), txn.currency), (10.0, "USD"))
-        # No USD amount at all: refused rather than recorded as dollars (Stripe retries; nothing unlocked).
-        foreign = {**converted, "id": "cs_eur", "currency": "eur", "currency_conversion": None,
-                   "metadata": {**meta, "child_id": "child_9", "parent_id": "parent_9"}}
+        # Neither USD nor AED: refused rather than recorded in the wrong currency (Stripe retries; nothing unlocked).
+        foreign = {**converted, "id": "cs_eur", "currency_conversion": None,
+                   "metadata": {**meta, "child_id": "child_10", "parent_id": "parent_10"}}
         self.assertEqual(self._webhook("checkout.session.completed", foreign, "evt_eur").status_code, 422)
-        self.assertEqual(self._unlocked("child_9"), 0)
+        self.assertEqual(self._unlocked("child_10"), 0)
 
 if __name__ == "__main__":
     unittest.main()

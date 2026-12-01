@@ -149,7 +149,7 @@ export function Hero({ onEnter }: { onEnter: EnterApp }) {
           </div>
           <ul className="jl-proof jl-rise" style={{ ['--d' as string]: 5 }} aria-label="At a glance">
             <li><strong>Any</strong> phone, tablet or laptop</li>
-            <li>From <strong>USD 10</strong></li>
+            <li>From <strong>USD 10</strong> / <strong>AED 37</strong></li>
           </ul>
         </div>
         <div className="jl-hero__art">

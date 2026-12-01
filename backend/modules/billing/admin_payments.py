@@ -26,6 +26,13 @@ def is_voucher(txn: PaymentTransaction) -> bool:
     return bool(txn.voucher_code) or (txn.payment_method or "").endswith("voucher")
 
 
+def _charged(txn: PaymentTransaction) -> dict:
+    """What was charged, in its own currency (USD or AED)."""
+    from backend.modules.billing.service import paid_figures
+    paid = paid_figures(txn)
+    return {"amount": paid["amount"], "vat_amount": paid["vat"], "discount_amount": paid["discount"]}
+
+
 def serialize_payment(txn: PaymentTransaction, parent: User | None, child: ChildProfile | None) -> dict:
     status = "refunded" if txn.refunded_at else txn.status
     return {
@@ -39,10 +46,11 @@ def serialize_payment(txn: PaymentTransaction, parent: User | None, child: Child
         "grade": txn.grade,
         "term": txn.term,
         "package_type": txn.package_type,
-        "amount_usd": _money(txn.amount_usd),
+        "amount_usd": _money(txn.amount_usd),           # USD equivalent, for totals across currencies
+        **_charged(txn),
         "vat_amount_usd": _money(txn.vat_amount_usd),
         "discount_amount_usd": _money(txn.discount_amount_usd),
-        "currency": txn.currency or "USD",
+        "currency": (txn.currency or "USD") if txn.paid_amount is not None else "USD",
         "payment_method": txn.payment_method,
         "voucher_code": txn.voucher_code,
         "promo_code": txn.promo_code,
@@ -57,13 +65,25 @@ def serialize_payment(txn: PaymentTransaction, parent: User | None, child: Child
     }
 
 
+def _by_currency(transactions, field: str) -> dict:
+    totals: dict = {}
+    for t in transactions:
+        charged = _charged(t)
+        currency = (t.currency or "USD") if t.paid_amount is not None else "USD"
+        totals[currency] = round(totals.get(currency, 0.0) + charged[field], 2)
+    return totals
+
+
 def summarize(transactions) -> dict:
     paid = [t for t in transactions if is_paid(t)]
     return {
         "count": len(transactions),
         "paid_count": len(paid),
-        "revenue_usd": round(sum(_money(t.amount_usd) for t in paid), 2),
+        "revenue_usd": round(sum(_money(t.amount_usd) for t in paid), 2),   # USD equivalent of everything
         "vat_usd": round(sum(_money(t.vat_amount_usd) for t in paid), 2),
+        # What was actually charged in each currency.
+        "revenue_by_currency": _by_currency(paid, "amount"),
+        "vat_by_currency": _by_currency(paid, "vat_amount"),
         "voucher_redemptions": sum(1 for t in transactions if is_voucher(t) and t.status == "succeeded"),
         "pending_count": sum(1 for t in transactions if t.status == "pending"),
         "refunded_count": sum(1 for t in transactions if t.refunded_at is not None),

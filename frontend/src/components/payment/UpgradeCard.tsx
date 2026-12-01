@@ -1,6 +1,6 @@
 import React, { createContext, useContext } from 'react';
 import { CheckCircle2, Lock, Sparkles } from 'lucide-react';
-import { ANNUAL_USD, TERM_USD, aed, usd } from './pricing';
+import { both } from './pricing';
 
 /** Why the learner is being asked to upgrade: shapes the headline and what the plan opens. */
 export type UpgradeReason = 'chapter' | 'term' | 'ask_fahim' | 'foundation' | 'foundation_stage';
@@ -72,7 +72,7 @@ export const UpgradeCard: React.FC<UpgradeCardProps> = ({ className = '', compac
   // A locked chapter or term is shown whatever else is paid; Ask Fahim and Foundation prompts only to free learners.
   if (hasPlan && (request.reason === 'ask_fahim' || request.reason === 'foundation')) return null;
   const copy = COPY[request.reason];
-  const priceLine = `${usd(TERM_USD)} per term (~${aed(TERM_USD)}) · Full year ${usd(ANNUAL_USD)} (save 15%)`;
+  const priceLine = `${both((p) => p.term)} per term · Full year ${both((p) => p.annual)} (save 15%)`;
   const cta = viewer === 'guest' ? 'Create a JISR Account' : viewer === 'student' ? 'How to unlock' : 'See plans & unlock';
 
   if (compact) {
@@ -80,7 +80,7 @@ export const UpgradeCard: React.FC<UpgradeCardProps> = ({ className = '', compac
       <div role="note" className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 p-2.5 border-2 border-amber-400 bg-amber-50 text-xs ${className}`}>
         <Lock className="w-4 h-4 text-amber-700 shrink-0" aria-hidden />
         <span className="font-bold text-amber-950">{copy.title(request)}</span>
-        <span className="text-amber-900">From {usd(TERM_USD)} per term · Full year {usd(ANNUAL_USD)}</span>
+        <span className="text-amber-900">From {both((p) => p.term)} per term · Full year {both((p) => p.annual)}</span>
         <button type="button" onClick={() => open(request)}
           className="ml-auto px-3 py-1 bg-emerald-800 hover:bg-emerald-900 text-white font-bold">
           {cta}

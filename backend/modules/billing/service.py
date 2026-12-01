@@ -34,6 +34,27 @@ def promo_pct_for(promo: str, *, parent_id, db, is_prod: bool) -> float:
     return float(find_promo(promo, parent_id=parent_id, db=db).discount_pct)
 
 
+def paid_figures(txn: PaymentTransaction) -> dict:
+    """What a payment charged, in its own currency (USD or AED): amount, subtotal, VAT and discount.
+
+    Payments made before AED prices have no paid_* amounts: they were charged in USD."""
+    currency = (txn.currency or "USD").upper()
+    if txn.paid_amount is None:
+        currency = "USD"
+        amount = float(txn.amount_usd or 0)
+        subtotal = float(txn.subtotal_usd) if txn.subtotal_usd is not None else (round(amount / 1.05, 2) if amount > 0 else 0.0)
+        vat = float(txn.vat_amount_usd) if txn.vat_amount_usd is not None else round(amount - subtotal, 2)
+        discount = float(txn.discount_amount_usd or 0)
+    else:
+        amount, subtotal = float(txn.paid_amount), float(txn.paid_subtotal or 0)
+        vat, discount = float(txn.paid_vat or 0), float(txn.paid_discount or 0)
+    aed = (lambda v: round(v, 2)) if currency == "AED" else (lambda v: round(v * AED_PEG, 2))
+    usd = (lambda v: round(v, 2)) if currency == "USD" else (lambda v: round(v / AED_PEG, 2))
+    return {"currency": currency, "amount": round(amount, 2), "subtotal": round(subtotal, 2), "vat": round(vat, 2),
+            "discount": round(discount, 2), "amount_aed": aed(amount), "subtotal_aed": aed(subtotal),
+            "vat_aed": aed(vat), "amount_usd": usd(amount)}
+
+
 def send_receipt_email(txn: PaymentTransaction, *, db: Session) -> None:
     """Email the parent the receipt and tax invoice summary (best effort; never fails the payment)."""
     import logging
@@ -44,6 +65,8 @@ def send_receipt_email(txn: PaymentTransaction, *, db: Session) -> None:
             return
         invoice = get_tax_invoice(txn.receipt_number, db=db)
         item = invoice.items[0]
+        cur = invoice.currency
+        other = f"AED {invoice.total_aed:.2f}" if cur == "USD" else f"USD {invoice.total_usd:.2f}"
         body = (
             f"Thank you for your payment.\n\n"
             f"Receipt number: {txn.receipt_number}\n"
@@ -51,11 +74,12 @@ def send_receipt_email(txn: PaymentTransaction, *, db: Session) -> None:
             f"Date: {invoice.issue_date}\n\n"
             f"{item.description_en}\n"
             f"Student: {invoice.student_name} (Class {invoice.grade})\n"
-            f"Price: USD {item.unit_price_usd:.2f}\n"
-            f"Discount: USD {item.discount_usd:.2f}\n"
-            f"Taxable amount: USD {invoice.subtotal_usd:.2f}\n"
-            f"VAT 5%: USD {invoice.vat_amount_usd:.2f}\n"
-            f"Total paid: USD {invoice.total_usd:.2f} (AED {invoice.total_aed:.2f})\n\n"
+            f"Price: {cur} {item.unit_price:.2f}\n"
+            f"Discount: {cur} {item.discount:.2f}\n"
+            f"Taxable amount: {cur} {invoice.subtotal:.2f}\n"
+            f"VAT 5%: {cur} {invoice.vat_amount:.2f}"
+            + (f" (AED {invoice.vat_amount_aed:.2f})" if cur != "AED" else "") + "\n"
+            f"Total paid: {cur} {invoice.total:.2f} ({other})\n\n"
             f"Supplier TRN: {invoice.trn}\n"
             "You can view and print the full UAE tax invoice in the app under My Subscriptions & Invoices.\n\n"
             "JISR Arabic"
@@ -685,7 +709,8 @@ def redeem_voucher(req: VoucherRedeemRequest, *, db: Session):
 def get_tax_invoice(receipt_number: str, *, db: Session):
     """
     Retrieve official UAE Federal Tax Authority (FTA)-compliant Tax Invoice.
-    Includes TRN, 5% VAT itemization, and dual currency representation (USD & AED).
+    Includes TRN and 5% VAT itemization in the currency paid (USD or AED), with the AED amounts the
+    UAE VAT return needs and USD equivalents.
     """
     clean_receipt = receipt_number.strip()
     txn = db.query(PaymentTransaction).filter(
@@ -711,12 +736,14 @@ def get_tax_invoice(receipt_number: str, *, db: Session):
     terms = [int(t) for t in (txn.terms_purchased or "").split(",") if t.strip().isdigit()] \
         or ([1, 2, 3] if (txn.package_type == "annual" or txn.term == 0) else [txn.term])
     is_annual = len(terms) == 3
-    gross_total = float(txn.amount_usd or 0.0)
-    discount = float(txn.discount_amount_usd or 0.0)
+    # In the currency the parent paid (USD or AED), with AED figures for the UAE VAT return and USD equivalents.
+    paid = paid_figures(txn)
+    cur = paid["currency"]
+    to_usd = (lambda v: round(v, 2)) if cur == "USD" else (lambda v: round(v / AED_PEG, 2))
+    gross_total, discount = paid["amount"], paid["discount"]
     unit_price = round(gross_total + discount, 2)  # list price before the annual discount and promo
-    taxable_amount = float(txn.subtotal_usd) if txn.subtotal_usd is not None else (round(gross_total / 1.05, 2) if gross_total > 0 else 0.0)
-    vat_amt = float(txn.vat_amount_usd) if txn.vat_amount_usd is not None else (round(gross_total - taxable_amount, 2) if gross_total > 0 else 0.0)
-    total_aed = round(gross_total * AED_PEG, 2)
+    taxable_amount, vat_amt = paid["subtotal"], paid["vat"]
+    total_aed = paid["amount_aed"]
     renewal = " - auto-renewing subscription" if txn.subscription_id else ""
     terms_en = ", ".join(map(str, terms))
 
@@ -726,12 +753,18 @@ def get_tax_invoice(receipt_number: str, *, db: Session):
         description_en=(f"Annual Full Academic Pass - Arabic Curriculum (Terms 1, 2, 3) - Class {txn.grade}{renewal}" if is_annual
                         else f"Term{'s' if len(terms) > 1 else ''} {terms_en} Full Arabic Curriculum License - Class {txn.grade}{renewal}"),
         qty=1,
-        unit_price_usd=unit_price,
-        discount_usd=discount,
-        taxable_amount_usd=taxable_amount,
+        currency=cur,
+        unit_price=unit_price,
+        discount=discount,
+        taxable_amount=taxable_amount,
+        vat_amount=vat_amt,
+        total=gross_total,
+        unit_price_usd=to_usd(unit_price),
+        discount_usd=to_usd(discount),
+        taxable_amount_usd=to_usd(taxable_amount),
         vat_rate_pct=5.0,
-        vat_amount_usd=vat_amt,
-        total_usd=gross_total,
+        vat_amount_usd=to_usd(vat_amt),
+        total_usd=to_usd(gross_total),
         total_aed=total_aed
     )
 
@@ -749,12 +782,18 @@ def get_tax_invoice(receipt_number: str, *, db: Session):
         grade=txn.grade,
         package_type="annual" if is_annual else "term",
         payment_method=txn.payment_method,
+        currency=cur,
+        subtotal=taxable_amount,
+        vat_amount=vat_amt,
+        total=gross_total,
+        subtotal_aed=paid["subtotal_aed"],
+        vat_amount_aed=paid["vat_aed"],
         currency_usd="USD",
         currency_aed="AED",
         fx_rate=AED_PEG,
-        subtotal_usd=taxable_amount,
-        vat_amount_usd=vat_amt,
-        total_usd=gross_total,
+        subtotal_usd=to_usd(taxable_amount),
+        vat_amount_usd=to_usd(vat_amt),
+        total_usd=to_usd(gross_total),
         total_aed=total_aed,
         items=[item],
         status=txn.status.upper()
@@ -781,8 +820,11 @@ def list_receipts(child_id: str, *, db: Session):
             "amount_usd": float(t.amount_usd) if t.amount_usd is not None else 0.0,
             "subtotal_usd": float(t.subtotal_usd) if t.subtotal_usd is not None else round(float(t.amount_usd or 0) / 1.05, 2),
             "vat_amount_usd": float(t.vat_amount_usd) if t.vat_amount_usd is not None else round(float(t.amount_usd or 0) - (float(t.amount_usd or 0) / 1.05), 2),
-            "amount_aed": round(float(t.amount_usd or 0) * AED_PEG, 2),
-            "currency": t.currency,
+            "amount_aed": paid_figures(t)["amount_aed"],
+            # What was charged, in its currency (USD or AED).
+            "currency": paid_figures(t)["currency"],
+            "amount": paid_figures(t)["amount"],
+            "vat_amount": paid_figures(t)["vat"],
             "status": t.status,
             "payment_method": t.payment_method,
             "card_last4": t.card_last4,

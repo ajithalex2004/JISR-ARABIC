@@ -69,17 +69,21 @@ def _child(child_id: str, db) -> ChildProfile:
 
 # --- quote & checkout -------------------------------------------------------------------------
 
-def get_quote(*, child_id: str, plan: str, terms, term, promo_code: str, auto_renew: bool, db) -> dict:
+def get_quote(*, child_id: str, plan: str, terms, term, promo_code: str, auto_renew: bool, db,
+              currency: str = "USD") -> dict:
     child = _child(child_id, db)
     chosen = _plan_terms(plan, terms, term)
     _check_auto_renew(chosen, auto_renew)
-    price = pricing.quote(chosen, promo_pct=_promo_pct(promo_code, child.parent_id, db) if promo_code else 0.0)
+    currency = pricing.clean_currency(currency)
+    price = pricing.quote(chosen, promo_pct=_promo_pct(promo_code, child.parent_id, db) if promo_code else 0.0,
+                          currency=currency)
     plan_name = "annual" if len(chosen) == 3 else "term"
     return {
         **price,
         "promo_code": (promo_code or "").strip().upper() or None,
         "auto_renew": auto_renew,
-        "renewal_price_usd": pricing.renewal_price(plan_name) if auto_renew else None,
+        "renewal_price": pricing.renewal_price(plan_name, currency) if auto_renew else None,
+        "renewal_price_usd": pricing.to_usd(pricing.renewal_price(plan_name, currency), currency) if auto_renew else None,
         "renewal_months": (pricing.ANNUAL_RENEWAL_MONTHS if plan_name == "annual" else pricing.TERM_RENEWAL_MONTHS) if auto_renew else None,
         "provider": provider(),
         "prices": pricing.price_list(),
@@ -111,7 +115,7 @@ def _check_auto_renew(terms: List[int], auto_renew: bool) -> None:
 
 
 def start_checkout(*, child_id: str, grade: int, plan: str, terms, term, promo_code: str, auto_renew: bool,
-                   parent: User, db: Session) -> dict:
+                   parent: User, db: Session, currency: str = "USD") -> dict:
     """Begin a purchase: a Stripe hosted-checkout URL, or (outside production, without Stripe) a simulated payment."""
     child = _child(child_id, db)
     chosen = _plan_terms(plan, terms, term)
@@ -120,7 +124,8 @@ def start_checkout(*, child_id: str, grade: int, plan: str, terms, term, promo_c
     _check_sellable(db, grade, chosen)
     promo = (promo_code or "").strip().upper()
     promo_pct = _promo_pct(promo, child.parent_id, db) if promo else 0.0
-    price = pricing.quote(chosen, promo_pct=promo_pct)
+    currency = pricing.clean_currency(currency)
+    price = pricing.quote(chosen, promo_pct=promo_pct, currency=currency)
     plan_name = "annual" if len(chosen) == 3 else "term"
 
     mode = provider()
@@ -132,27 +137,29 @@ def start_checkout(*, child_id: str, grade: int, plan: str, terms, term, promo_c
 
     # Simulated (development / testing without Stripe).
     if auto_renew:
+        renewal = pricing.renewal_price(plan_name, currency)
         sub = Subscription(parent_id=child.parent_id, child_id=child.id, grade=grade, plan=plan_name,
                            next_term=chosen[0] if plan_name == "term" else None, status="active", provider="simulated",
-                           amount_usd=pricing.renewal_price(plan_name), promo_code=promo or None)
+                           currency=currency, renewal_amount=renewal, amount_usd=pricing.to_usd(renewal, currency),
+                           promo_code=promo or None)
         db.add(sub)
         db.flush()
-        txn = apply_cycle(sub, amount_usd=price["total_usd"], provider_ref=f"sim-{uuid.uuid4()}", promo=promo, db=db)
-        db.commit()
-        _email(txn, db)
-        return {"provider": "simulated", "status": "succeeded", "receipt_number": txn.receipt_number,
-                "tax_invoice_number": txn.tax_invoice_number, "subscription_id": sub.id, "amount_usd": float(txn.amount_usd)}
-    from backend.modules.billing.service import checkout_term
-    from backend.schemas import PaymentCheckoutRequest
-    result = checkout_term(PaymentCheckoutRequest(child_id=child.id, grade=grade, term=chosen[0], terms=chosen,
-                                                  package_type=plan_name, promo_code=promo or None), db=db)
-    return {"provider": "simulated", "status": result.status, "receipt_number": result.receipt_number,
-            "tax_invoice_number": result.tax_invoice_number, "subscription_id": None, "amount_usd": result.amount_usd}
+        txn = apply_cycle(sub, amount=price["total"], currency=currency, provider_ref=f"sim-{uuid.uuid4()}",
+                          promo=promo, db=db)
+    else:
+        txn = record_purchase(child=child, grade=grade, terms=chosen, amount=price["total"], currency=currency,
+                              provider_ref=f"sim-{uuid.uuid4()}", payment_method="simulated", promo=promo, db=db)
+    db.commit()
+    _email(txn, db)
+    return {"provider": "simulated", "status": "succeeded", "receipt_number": txn.receipt_number,
+            "tax_invoice_number": txn.tax_invoice_number, "subscription_id": txn.subscription_id,
+            "currency": currency, "amount": float(txn.paid_amount), "amount_usd": float(txn.amount_usd)}
 
 
 def _stripe_session(child, grade, terms, plan_name, price, promo, promo_pct, auto_renew, parent) -> dict:
+    currency = price["currency"]
     meta = {"flow": "checkout_v2", "child_id": child.id, "parent_id": child.parent_id or "", "grade": str(grade),
-            "terms": ",".join(map(str, terms)), "plan": plan_name, "promo_code": promo or ""}
+            "terms": ",".join(map(str, terms)), "plan": plan_name, "promo_code": promo or "", "currency": currency}
     label = "Annual pass (Terms 1, 2 and 3)" if plan_name == "annual" else f"Term{'s' if len(terms) > 1 else ''} {', '.join(map(str, terms))}"
     product = {"name": f"JISR Arabic - Class {grade} - {label}",
                "description": f"For {child.name}. Price includes 5% UAE VAT."}
@@ -161,8 +168,8 @@ def _stripe_session(child, grade, terms, plan_name, price, promo, promo_pct, aut
         "cancel_url": f"{app_url()}/?payment=cancelled",
         "client_reference_id": child.id,
         "metadata": meta,
-        "line_items": [{"quantity": 1, "price_data": {"currency": "usd", "product_data": product}}],
-        # Charge in USD only: no Adaptive Pricing (Stripe would otherwise show and charge local currency, e.g. AED).
+        "line_items": [{"quantity": 1, "price_data": {"currency": currency.lower(), "product_data": product}}],
+        # Charge exactly the currency the parent chose (USD or AED): no Adaptive Pricing conversion by Stripe.
         "adaptive_pricing": {"enabled": False},
     }
     if parent and parent.email:
@@ -170,7 +177,8 @@ def _stripe_session(child, grade, terms, plan_name, price, promo, promo_pct, aut
     if auto_renew:
         months = pricing.ANNUAL_RENEWAL_MONTHS if plan_name == "annual" else pricing.TERM_RENEWAL_MONTHS
         params["mode"] = "subscription"
-        params["line_items"][0]["price_data"]["unit_amount"] = int(round(pricing.renewal_price(plan_name) * 100))
+        # Both USD and AED have 2 decimal places (cents, fils).
+        params["line_items"][0]["price_data"]["unit_amount"] = int(round(pricing.renewal_price(plan_name, currency) * 100))
         params["line_items"][0]["price_data"]["recurring"] = (
             {"interval": "year"} if months == 12 else {"interval": "month", "interval_count": months})
         params["subscription_data"] = {"metadata": meta}
@@ -178,7 +186,7 @@ def _stripe_session(child, grade, terms, plan_name, price, promo, promo_pct, aut
             params["discounts"] = [{"coupon": stripe_api.ensure_once_coupon(promo_pct)}]
     else:
         params["mode"] = "payment"
-        params["line_items"][0]["price_data"]["unit_amount"] = int(round(price["total_usd"] * 100))
+        params["line_items"][0]["price_data"]["unit_amount"] = int(round(price["total"] * 100))
     return stripe_api.create_checkout_session(params)
 
 
@@ -195,23 +203,29 @@ def _unlock(child_id: str, grade: int, terms: List[int], receipt: str, db) -> No
             access.is_unlocked, access.unlocked_at, access.transaction_ref = True, _now(), receipt
 
 
-def record_purchase(*, child: ChildProfile, grade: int, terms: List[int], amount_usd: float, provider_ref: str,
+def record_purchase(*, child: ChildProfile, grade: int, terms: List[int], amount: float, currency: str, provider_ref: str,
                     payment_method: str, promo: str = "", subscription: Optional[Subscription] = None,
                     payment_intent: Optional[str] = None, db: Session) -> PaymentTransaction:
-    """Store a confirmed payment with its receipt and tax invoice numbers, and unlock its terms (idempotent)."""
+    """Store a confirmed payment with its receipt and tax invoice numbers, and unlock its terms (idempotent).
+
+    `amount` is what was charged, in `currency` (USD or AED); the *_usd columns get its USD equivalents."""
     prior = db.query(PaymentTransaction).filter(PaymentTransaction.provider_event_id == provider_ref).first()
     if prior:
         return prior
-    amount = pricing.money(amount_usd)
-    list_price = pricing.quote(terms)["list_price_usd"]
+    currency = pricing.clean_currency(currency)
+    amount = pricing.money(amount)
+    list_price = pricing.quote(terms, currency=currency)["list_price"]
     subtotal, vat = pricing.tax_breakdown(amount)
+    discount = pricing.money(max(0.0, list_price - amount))
+    usd = lambda value: pricing.to_usd(value, currency)  # noqa: E731
     txn_id = str(uuid.uuid4())
     stamp = _now().strftime("%Y%m%d")
     txn = PaymentTransaction(
         id=txn_id, parent_id=child.parent_id, child_id=child.id, grade=grade,
-        term=terms[0] if len(terms) == 1 else 0, amount_usd=amount, subtotal_usd=subtotal, vat_amount_usd=vat,
-        discount_amount_usd=pricing.money(max(0.0, list_price - amount)), amount_cents=int(round(amount * 100)),
-        currency="USD", package_type="annual" if len(terms) == 3 else "term", status="succeeded",
+        term=terms[0] if len(terms) == 1 else 0, amount_usd=usd(amount), subtotal_usd=usd(subtotal),
+        vat_amount_usd=usd(vat), discount_amount_usd=usd(discount), amount_cents=int(round(amount * 100)),
+        currency=currency, paid_amount=amount, paid_subtotal=subtotal, paid_vat=vat, paid_discount=discount,
+        package_type="annual" if len(terms) == 3 else "term", status="succeeded",
         payment_method=payment_method, card_last4=None, promo_code=promo or None,
         receipt_number=f"FHM-{stamp}-{txn_id[:8].upper()}", tax_invoice_number=f"INV-{stamp}-{txn_id[:6].upper()}",
         provider_event_id=provider_ref, terms_purchased=",".join(map(str, terms)),
@@ -226,7 +240,7 @@ def record_purchase(*, child: ChildProfile, grade: int, terms: List[int], amount
     return txn
 
 
-def apply_cycle(sub: Subscription, *, amount_usd: float, provider_ref: str, db: Session, promo: str = "",
+def apply_cycle(sub: Subscription, *, amount: float, currency: str, provider_ref: str, db: Session, promo: str = "",
                 period_end: Optional[datetime.datetime] = None, payment_intent: Optional[str] = None) -> PaymentTransaction:
     """One paid period of a subscription: unlock its term(s) and record the payment."""
     prior = db.query(PaymentTransaction).filter(PaymentTransaction.provider_event_id == provider_ref).first()
@@ -246,7 +260,7 @@ def apply_cycle(sub: Subscription, *, amount_usd: float, provider_ref: str, db: 
     if sub.status in ("incomplete", "past_due"):
         sub.status = "active"
     method = CARD_SUBSCRIPTION if sub.provider == "stripe" else "simulated_subscription"
-    return record_purchase(child=child, grade=grade, terms=terms, amount_usd=amount_usd, provider_ref=provider_ref,
+    return record_purchase(child=child, grade=grade, terms=terms, amount=amount, currency=currency, provider_ref=provider_ref,
                            payment_method=method, promo=promo if first else "", subscription=sub,
                            payment_intent=payment_intent, db=db)
 
@@ -286,20 +300,20 @@ def _ts(value) -> Optional[datetime.datetime]:
         return None
 
 
-def _usd_amount(obj: dict, field: str) -> float:
-    """The USD amount of a paid Checkout Session or invoice.
+def _paid(obj: dict, field: str):
+    """(currency, amount) charged by a paid Checkout Session or invoice: USD or AED, as the parent chose.
 
-    Prices are in USD only. If a payment still arrives in another currency (Adaptive Pricing turned on
-    in the Stripe Dashboard), the USD amount Stripe converted from is used, so receipts and tax
-    invoices never record e.g. AED as dollars; with no USD amount at all the event is refused.
-    """
-    currency = (obj.get("currency") or "usd").lower()
-    if currency == "usd":
-        return (obj.get(field) or 0) / 100
+    If Stripe converted the payment into another currency (Adaptive Pricing turned on in the Stripe
+    Dashboard), the USD or AED amount it converted from is used, so receipts and tax invoices never
+    record another currency; with neither, the event is refused."""
+    currency = (obj.get("currency") or "usd").upper()
+    if currency in pricing.CURRENCIES:
+        return currency, (obj.get(field) or 0) / 100
     conversion = obj.get("currency_conversion") or {}
-    if (conversion.get("source_currency") or "").lower() == "usd" and conversion.get(field) is not None:
-        return conversion[field] / 100
-    raise ApplicationError(422, f"Payment {obj.get('id')} is in {currency.upper()}; JISR charges in USD only. "
+    source = (conversion.get("source_currency") or "").upper()
+    if source in pricing.CURRENCIES and conversion.get(field) is not None:
+        return source, conversion[field] / 100
+    raise ApplicationError(422, f"Payment {obj.get('id')} is in {currency}; JISR charges in USD or AED only. "
                                 "Turn off Adaptive Pricing / other currencies in the Stripe Dashboard.")
 
 
@@ -314,10 +328,12 @@ def _subscription_from_meta(provider_id: str, meta: dict, db) -> Optional[Subscr
         return sub
     terms = [int(t) for t in (meta.get("terms") or "1").split(",") if t.strip().isdigit()] or [1]
     plan = meta.get("plan") or ("annual" if len(terms) == 3 else "term")
+    currency = pricing.clean_currency(meta.get("currency") or "USD")
+    renewal = pricing.renewal_price(plan, currency)
     sub = Subscription(parent_id=meta.get("parent_id") or None, child_id=meta["child_id"], grade=int(meta.get("grade") or 1),
                        plan=plan, next_term=terms[0] if plan == "term" else None, status="incomplete", provider="stripe",
-                       provider_subscription_id=provider_id, amount_usd=pricing.renewal_price(plan),
-                       promo_code=meta.get("promo_code") or None)
+                       provider_subscription_id=provider_id, currency=currency, renewal_amount=renewal,
+                       amount_usd=pricing.to_usd(renewal, currency), promo_code=meta.get("promo_code") or None)
     db.add(sub)
     db.flush()
     return sub
@@ -337,8 +353,9 @@ def handle_event(event_type: str, obj: dict, db: Session) -> Optional[dict]:
             return {"received": True, "status": obj.get("payment_status")}
         child = _child(meta["child_id"], db)
         terms = [int(t) for t in meta.get("terms", "1").split(",") if t.strip().isdigit()] or [1]
+        currency, amount = _paid(obj, "amount_total")
         txn = record_purchase(child=child, grade=int(meta.get("grade") or child.default_grade or 1), terms=terms,
-                              amount_usd=_usd_amount(obj, "amount_total"), provider_ref=obj.get("id"),
+                              amount=amount, currency=currency, provider_ref=obj.get("id"),
                               payment_method="card", promo=meta.get("promo_code") or "",
                               payment_intent=_id(obj.get("payment_intent")), db=db)
         db.commit()
@@ -356,7 +373,8 @@ def handle_event(event_type: str, obj: dict, db: Session) -> Optional[dict]:
             return {"received": True, "unknown_subscription": provider_id}
         lines = (obj.get("lines") or {}).get("data") or []
         period_end = _ts(((lines[0] if lines else {}).get("period") or {}).get("end"))
-        txn = apply_cycle(sub, amount_usd=_usd_amount(obj, "amount_paid"), provider_ref=obj.get("id"),
+        currency, amount = _paid(obj, "amount_paid")
+        txn = apply_cycle(sub, amount=amount, currency=currency, provider_ref=obj.get("id"),
                           promo=sub.promo_code or "", period_end=period_end,
                           payment_intent=stripe_api.invoice_payment_intent(obj), db=db)
         db.commit()
@@ -396,7 +414,10 @@ def serialize(sub: Subscription, child: Optional[ChildProfile] = None, parent: O
         "id": sub.id, "child_id": sub.child_id, "child_name": child.name if child else None,
         "parent_name": parent.full_name if parent else None, "parent_email": parent.email if parent else None,
         "grade": sub.grade, "plan": sub.plan, "next_term": sub.next_term, "status": sub.status,
-        "provider": sub.provider, "renewal_price_usd": float(sub.amount_usd or pricing.renewal_price(sub.plan)),
+        "provider": sub.provider, "currency": sub.currency or "USD",
+        "renewal_price": float(sub.renewal_amount if sub.renewal_amount is not None
+                               else sub.amount_usd or pricing.renewal_price(sub.plan, sub.currency or "USD")),
+        "renewal_price_usd": float(sub.amount_usd or pricing.renewal_price(sub.plan)),
         "renewal_months": pricing.ANNUAL_RENEWAL_MONTHS if sub.plan == "annual" else pricing.TERM_RENEWAL_MONTHS,
         "current_period_end": sub.current_period_end.isoformat() if sub.current_period_end else None,
         "cancel_at_period_end": bool(sub.cancel_at_period_end), "promo_code": sub.promo_code,
@@ -440,7 +461,8 @@ def renew_due_simulated(db, now: Optional[datetime.datetime] = None) -> int:
         if sub.cancel_at_period_end:
             sub.status, sub.canceled_at = "canceled", now
             continue
-        apply_cycle(sub, amount_usd=pricing.renewal_price(sub.plan), provider_ref=f"sim-{uuid.uuid4()}",
+        currency = sub.currency or "USD"
+        apply_cycle(sub, amount=pricing.renewal_price(sub.plan, currency), currency=currency, provider_ref=f"sim-{uuid.uuid4()}",
                     period_end=add_months(sub.current_period_end, pricing.ANNUAL_RENEWAL_MONTHS if sub.plan == "annual"
                                           else pricing.TERM_RENEWAL_MONTHS), db=db)
         renewed += 1

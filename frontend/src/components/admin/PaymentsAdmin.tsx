@@ -14,6 +14,10 @@ export type Payment = {
   package_type?: string | null;
   amount_usd: number;
   vat_amount_usd: number;
+  /** What was charged, in `currency` (USD or AED). */
+  amount?: number;
+  vat_amount?: number;
+  currency?: string;
   payment_method?: string | null;
   voucher_code?: string | null;
   promo_code?: string | null;
@@ -31,6 +35,7 @@ type Summary = {
   paid_count: number;
   revenue_usd: number;
   vat_usd: number;
+  revenue_by_currency?: Record<string, number>;
   voucher_redemptions: number;
   pending_count: number;
   refunded_count: number;
@@ -40,6 +45,9 @@ export const formatDate = (iso?: string | null) =>
   iso ? new Date(iso.endsWith('Z') || iso.includes('+') ? iso : `${iso}Z`).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '—';
 
 export const usd = (n: number) => `$${(n || 0).toFixed(2)}`;
+/** What a payment charged, in its own currency. */
+const charged = (p: { amount?: number; amount_usd: number; currency?: string }) =>
+  `${p.currency || 'USD'} ${(p.amount ?? p.amount_usd ?? 0).toFixed(2)}`;
 
 const METHOD_LABELS: Record<string, string> = { card: 'Card', school_voucher: 'Voucher', voucher: 'Voucher', school_license: 'School licence' };
 
@@ -67,7 +75,7 @@ function RefundActions({ payment, onDone }: { payment: Payment; onDone: () => vo
     finally { setBusy(false); }
   };
   const refund = () => {
-    const how = payment.refund_via_stripe ? `Refund ${usd(payment.amount_usd)} to the card through Stripe` : 'Mark this payment as refunded';
+    const how = payment.refund_via_stripe ? `Refund ${charged(payment)} to the card through Stripe` : 'Mark this payment as refunded';
     if (window.confirm(`${how} and remove access to the terms it unlocked?\n\nReceipt ${payment.receipt_number}`)) {
       run(() => api.adminRefundPayment(payment.receipt_number));
     }
@@ -132,7 +140,7 @@ export function PaymentsTable({ payments, showFamily = true, onRefunded }: { pay
             {p.voucher_code && <div className="text-xs text-slate-500">Code {p.voucher_code}</div>}
             {p.promo_code && <div className="text-xs text-slate-500">Promo {p.promo_code}</div>}
           </td>
-          <td className="py-2 pr-3 text-right font-mono">{usd(p.amount_usd)}</td>
+          <td className="py-2 pr-3 text-right font-mono">{charged(p)}</td>
           <td className="py-2 pr-3">
             <span className={`px-2 py-0.5 text-xs font-bold ${STATUS_STYLES[p.status] || 'bg-red-100 text-red-800'}`}>{STATUS_LABELS[p.status] || p.status}</span>
             {p.status === 'refunded' && p.refund_method && <div className="text-xs text-slate-500 mt-1">
@@ -151,9 +159,9 @@ export function PaymentsTable({ payments, showFamily = true, onRefunded }: { pay
 }
 
 function downloadCsv(payments: Payment[]) {
-  const header = ['Date', 'Parent', 'Parent email', 'Student', 'Grade', 'Term', 'Package', 'Method', 'Voucher', 'Amount USD', 'VAT USD', 'Status', 'Receipt', 'Refunded at', 'Refund method', 'Refund reference'];
+  const header = ['Date', 'Parent', 'Parent email', 'Student', 'Grade', 'Term', 'Package', 'Method', 'Voucher', 'Amount', 'VAT', 'Currency', 'Amount (USD equivalent)', 'Status', 'Receipt', 'Refunded at', 'Refund method', 'Refund reference'];
   const rows = payments.map(p => [p.created_at, p.parent_name, p.parent_email, p.child_name, p.grade, p.term, p.package_type,
-    p.payment_method, p.voucher_code, p.amount_usd, p.vat_amount_usd, p.status, p.receipt_number, p.refunded_at, p.refund_method, p.refund_reference]);
+    p.payment_method, p.voucher_code, p.amount ?? p.amount_usd, p.vat_amount ?? p.vat_amount_usd, p.currency || 'USD', p.amount_usd, p.status, p.receipt_number, p.refunded_at, p.refund_method, p.refund_reference]);
   const csv = [header, ...rows].map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
   const link = document.createElement('a');
@@ -180,7 +188,8 @@ export function PaymentsAdmin() {
 
   const s = data?.summary;
   const tiles: Array<[string, string]> = s ? [
-    ['Revenue (paid)', usd(s.revenue_usd)],
+    ['Revenue (paid)', Object.entries(s.revenue_by_currency || { USD: s.revenue_usd }).map(([c, n]) => `${c} ${n.toFixed(2)}`).join(' + ') || usd(0)],
+    ['Revenue in USD (all)', usd(s.revenue_usd)],
     ['Paid transactions', String(s.paid_count)],
     ['Voucher redemptions', String(s.voucher_redemptions)],
     ['Pending', String(s.pending_count)],

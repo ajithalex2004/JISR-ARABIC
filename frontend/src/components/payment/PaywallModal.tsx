@@ -3,8 +3,8 @@ import {
   X, Lock, CheckCircle2, ShieldCheck, Receipt, Printer, Building, AlertCircle, RefreshCw, Tag
 } from 'lucide-react';
 import { api } from '../../services/api';
-import { ChildProfile, PriceQuote, TaxInvoiceData } from '../../types';
-import { ANNUAL_LIST_USD, ANNUAL_USD, TERM_USD, aed, usd } from './pricing';
+import { ChildProfile, PayCurrency, PriceQuote, TaxInvoiceData } from '../../types';
+import { CURRENCIES, PRICES, both, invoiceAmounts, itemAmounts, money, saveCurrency, savedCurrency } from './pricing';
 
 interface PaywallModalProps {
   isOpen: boolean;
@@ -40,6 +40,10 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
   const [terms, setTerms] = useState<number[]>([term]);
   // Auto-renew is opt-in: unticked whenever the window opens, so a parent always chooses it.
   const [autoRenew, setAutoRenew] = useState(false);
+  // USD or AED: the parent's choice, remembered on this device.
+  const [currency, setCurrencyState] = useState<PayCurrency>(savedCurrency);
+  const setCurrency = (c: PayCurrency) => { setCurrencyState(c); saveCurrency(c); };
+  const price = PRICES[currency];
   const [promoCode, setPromoCode] = useState('');
   const [appliedPromo, setAppliedPromo] = useState('');
   const [quote, setQuote] = useState<PriceQuote | null>(null);
@@ -59,15 +63,15 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
   const canAutoRenew = plan === 'annual' || chosenTerms.length === 1;
   const body = useMemo(() => activeChild ? {
     child_id: activeChild.id, plan, terms: chosenTerms, promo_code: appliedPromo || undefined,
-    auto_renew: canAutoRenew && autoRenew,
-  } : null, [activeChild?.id, plan, chosenTerms.join(','), appliedPromo, autoRenew, canAutoRenew]);
+    auto_renew: canAutoRenew && autoRenew, currency,
+  } : null, [activeChild?.id, plan, chosenTerms.join(','), appliedPromo, autoRenew, canAutoRenew, currency]);
 
   // Live price from the server (validates the promo code too).
   useEffect(() => {
     if (!isOpen || !body || selectedPlan === 'voucher' || !canPurchase) return;
     let cancelled = false;
     api.quotePayment(body)
-      .then(q => { if (!cancelled) { setQuote(q); setPromoMsg(appliedPromo ? `${appliedPromo} applied: you save ${usd(q.promo_discount_usd)}` : ''); } })
+      .then(q => { if (!cancelled) { setQuote(q); setPromoMsg(appliedPromo ? `${appliedPromo} applied: you save ${money(q.promo_discount ?? q.promo_discount_usd, q.currency ?? 'USD')}` : ''); } })
       .catch((e: any) => {
         if (cancelled) return;
         if (appliedPromo) { setPromoMsg(e.message); setAppliedPromo(''); } else setErrorMsg(e.message);
@@ -77,7 +81,9 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
 
   if (!isOpen) return null;
 
-  const total = quote?.total_usd ?? (plan === 'annual' ? ANNUAL_USD : TERM_USD * chosenTerms.length);
+  // The quote of the currency shown (a quote for the other currency may still be on its way).
+  const shownQuote = quote && (quote.currency ?? 'USD') === currency ? quote : null;
+  const total = shownQuote?.total ?? (plan === 'annual' ? price.annual : price.term * chosenTerms.length);
 
   const toggleTerm = (t: number) => {
     setTerms(prev => prev.includes(t) ? (prev.length > 1 ? prev.filter(x => x !== t) : prev) : [...prev, t].sort());
@@ -170,7 +176,7 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
             <div className="font-bold mb-1 text-purple-900">اسأل فهيم جزء من الباقة المدفوعة · Ask Fahim is part of the paid plan</div>
             <p className="leading-relaxed">
               Fahim, the AI mentor (chat, homework helper and exam paper assistant), opens with any paid plan:
-              one term for {usd(TERM_USD)}, or the full year for {usd(ANNUAL_USD)} (save 15%).
+              one term for {both((p) => p.term)}, or the full year for {both((p) => p.annual)} (save 15%).
             </p>
           </div>
         )}
@@ -182,7 +188,7 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
           </div>
           <p className="leading-relaxed">
             Chapter 1{chapterName ? <> (<strong>{chapterName}</strong>)</> : null} of your enrolled grade is 100% free.
-            Unlock a term for {usd(TERM_USD)}, or the full year for {usd(ANNUAL_USD)} (save 15%), to open every chapter, the study booklets, the exam practice and Stages B to E of Foundation in Basic Arabic.
+            Unlock a term for {both((p) => p.term)}, or the full year for {both((p) => p.annual)} (save 15%), to open every chapter, the study booklets, the exam practice and Stages B to E of Foundation in Basic Arabic.
           </p>
         </div>
 
@@ -192,7 +198,7 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
               <div className="font-black mb-1">Log in as a parent to unlock (سجّل الدخول كولي أمر)</div>
               <p>
                 Plans are bought from a parent account for a child profile. Log in with the parent's email and
-                password, or create a free parent account, then choose a plan: one term USD 10.00, or the full year USD 25.50.
+                password, or create a free parent account, then choose a plan: one term {both((p) => p.term)}, or the full year {both((p) => p.annual)}.
               </p>
             </div>
             <button type="button" onClick={onLogin || onClose} className="w-full py-3 bg-emerald-700 text-white font-bold text-sm hover:bg-emerald-800">Log in / Create account</button>
@@ -229,20 +235,32 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
         ) : (
           <>
             <div className="mb-4">
-              <div className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Choose a plan (اختر الباقة المناسبة):</div>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <div className="text-xs font-bold text-slate-700 uppercase tracking-wider">Choose a plan (اختر الباقة المناسبة):</div>
+                {/* Pay in USD or AED: every parent chooses. */}
+                <div className="flex items-center gap-1 text-[11px] font-bold" role="radiogroup" aria-label="Pay in">
+                  <span className="text-slate-600">Pay in:</span>
+                  {CURRENCIES.map((c) => (
+                    <button key={c} type="button" role="radio" aria-checked={currency === c} onClick={() => setCurrency(c)}
+                      className={`px-2.5 py-1 border-2 ${currency === c ? 'bg-emerald-800 text-white border-emerald-900' : 'bg-white border-slate-300 text-slate-700 hover:border-slate-500'}`}>
+                      {c}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div className="grid grid-cols-3 gap-2">
                 {planCard('annual', <>
                   <div className="text-xs font-black text-slate-900">Full Year</div>
                   <div className="text-[10px] text-slate-600">Terms 1, 2 & 3</div>
-                  <div className="mt-2 text-[11px] text-slate-400 line-through">{usd(ANNUAL_LIST_USD)}</div>
-                  <div className="text-sm font-black text-emerald-800">{usd(ANNUAL_USD)}</div>
-                  <div className="text-[10px] text-slate-500">~{aed(ANNUAL_USD)} / year</div>
+                  <div className="mt-2 text-[11px] text-slate-400 line-through">{money(price.annualList, currency)}</div>
+                  <div className="text-sm font-black text-emerald-800">{money(price.annual, currency)}</div>
+                  <div className="text-[10px] text-slate-500">per year</div>
                 </>, 'Save 15%')}
                 {planCard('term', <>
                   <div className="text-xs font-black text-slate-900">Per Term</div>
                   <div className="text-[10px] text-slate-600">Choose the term(s)</div>
-                  <div className="mt-2 text-sm font-black text-slate-900">{usd(TERM_USD)}</div>
-                  <div className="text-[10px] text-slate-500">~{aed(TERM_USD)} / term</div>
+                  <div className="mt-2 text-sm font-black text-slate-900">{money(price.term, currency)}</div>
+                  <div className="text-[10px] text-slate-500">per term</div>
                 </>)}
                 {planCard('voucher', <>
                   <div className="flex items-center gap-1 text-xs font-black text-slate-900">
@@ -286,7 +304,7 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
                         {[1, 2, 3].map(t => (
                           <label key={t} className="flex items-center gap-1.5 text-xs font-semibold">
                             <input type="checkbox" checked={terms.includes(t)} onChange={() => toggleTerm(t)} />
-                            Term {t} · {usd(TERM_USD)}
+                            Term {t} · {money(price.term, currency)}
                           </label>
                         ))}
                       </div>
@@ -300,8 +318,8 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
                       <span className="font-bold flex items-center gap-1"><RefreshCw className="w-3.5 h-3.5" /> Renew automatically (تجديد تلقائي)</span>
                       {canAutoRenew
                         ? (plan === 'annual'
-                          ? <>Charged {usd(ANNUAL_USD)} every 12 months for the next school year. Cancel anytime in My Subscriptions.</>
-                          : <>Charged {usd(TERM_USD)} every 4 months, unlocking the next term each time. Cancel anytime in My Subscriptions.</>)
+                          ? <>Charged {money(price.annual, currency)} every 12 months for the next school year. Cancel anytime in My Subscriptions.</>
+                          : <>Charged {money(price.term, currency)} every 4 months, unlocking the next term each time. Cancel anytime in My Subscriptions.</>)
                         : <>Auto-renew is available for one term at a time or for the full year.</>}
                     </span>
                   </label>
@@ -324,17 +342,21 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
                     {promoMsg && <div className={`text-[11px] mt-1 ${appliedPromo ? 'text-emerald-800' : 'text-red-700'}`}>{promoMsg}</div>}
                   </div>
 
-                  {quote && (
+                  {shownQuote && (() => {
+                    const q = shownQuote;
+                    const m = (n: number) => money(n, currency);
+                    return (
                     <div className="border border-slate-300 bg-slate-50 p-3 text-xs space-y-0.5" aria-label="Price breakdown">
-                      <div className="flex justify-between"><span>{plan === 'annual' ? 'Terms 1, 2 & 3' : `Term${chosenTerms.length > 1 ? 's' : ''} ${chosenTerms.join(', ')}`}</span><span className="font-mono">{usd(quote.list_price_usd)}</span></div>
-                      {quote.annual_discount_usd > 0 && <div className="flex justify-between text-emerald-800"><span>Full-year discount (15%)</span><span className="font-mono">−{usd(quote.annual_discount_usd)}</span></div>}
-                      {quote.promo_discount_usd > 0 && <div className="flex justify-between text-emerald-800"><span>Promo {quote.promo_code}{quote.auto_renew ? ' (first payment)' : ''}</span><span className="font-mono">−{usd(quote.promo_discount_usd)}</span></div>}
-                      <div className="flex justify-between font-black text-slate-900 border-t border-slate-300 pt-1"><span>Total today</span><span className="font-mono">{usd(quote.total_usd)}</span></div>
-                      <div className="flex justify-between text-slate-500"><span>Includes 5% UAE VAT</span><span className="font-mono">{usd(quote.vat_usd)}</span></div>
-                      {quote.auto_renew && quote.renewal_price_usd && <div className="text-slate-600 pt-1">Then {usd(quote.renewal_price_usd)} every {quote.renewal_months} months until you cancel.</div>}
-                      {(quote.coming_soon_terms?.length ?? 0) > 0 && <div className="text-amber-800 bg-amber-50 border border-amber-200 p-2 mt-1">Term{quote.coming_soon_terms!.length > 1 ? 's' : ''} {quote.coming_soon_terms!.join(' & ')} {quote.coming_soon_terms!.length > 1 ? 'are' : 'is'} coming soon. {quote.coming_soon_terms!.length > 1 ? 'They are' : 'It is'} included in this pass and will open automatically as soon as the lessons are ready.</div>}
+                      <div className="flex justify-between"><span>{plan === 'annual' ? 'Terms 1, 2 & 3' : `Term${chosenTerms.length > 1 ? 's' : ''} ${chosenTerms.join(', ')}`}</span><span className="font-mono">{m(q.list_price)}</span></div>
+                      {q.annual_discount > 0 && <div className="flex justify-between text-emerald-800"><span>Full-year discount</span><span className="font-mono">−{m(q.annual_discount)}</span></div>}
+                      {q.promo_discount > 0 && <div className="flex justify-between text-emerald-800"><span>Promo {q.promo_code}{q.auto_renew ? ' (first payment)' : ''}</span><span className="font-mono">−{m(q.promo_discount)}</span></div>}
+                      <div className="flex justify-between font-black text-slate-900 border-t border-slate-300 pt-1"><span>Total today</span><span className="font-mono">{m(q.total)}</span></div>
+                      <div className="flex justify-between text-slate-500"><span>Includes 5% UAE VAT</span><span className="font-mono">{m(q.vat)}</span></div>
+                      {q.auto_renew && q.renewal_price && <div className="text-slate-600 pt-1">Then {m(q.renewal_price)} every {q.renewal_months} months until you cancel.</div>}
+                      {(q.coming_soon_terms?.length ?? 0) > 0 && <div className="text-amber-800 bg-amber-50 border border-amber-200 p-2 mt-1">Term{q.coming_soon_terms!.length > 1 ? 's' : ''} {q.coming_soon_terms!.join(' & ')} {q.coming_soon_terms!.length > 1 ? 'are' : 'is'} coming soon. {q.coming_soon_terms!.length > 1 ? 'They are' : 'It is'} included in this pass and will open automatically as soon as the lessons are ready.</div>}
                     </div>
-                  )}
+                    );
+                  })()}
                 </>
               )}
 
@@ -350,7 +372,7 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
                       ? 'Please wait…'
                       : selectedPlan === 'voucher'
                       ? 'Redeem School Voucher & Unlock'
-                      : `Pay ${usd(total)} securely${quote?.provider === 'stripe' ? ' with card' : ''}`}
+                      : `Pay ${money(total, currency)} securely${quote?.provider === 'stripe' ? ' with card' : ''}`}
                   </span>
                 </button>
                 {selectedPlan !== 'voucher' && quote?.provider === 'stripe' && (
@@ -433,7 +455,7 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
                   <th className="p-2 text-center">Qty</th>
                   <th className="p-2 text-right">Unit Price</th>
                   <th className="p-2 text-right">VAT (5%)</th>
-                  <th className="p-2 text-right">Total (USD)</th>
+                  <th className="p-2 text-right">Total ({invoiceAmounts(taxInvoice).currency})</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 font-medium">
@@ -446,10 +468,10 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
                       </div>
                     </td>
                     <td className="p-2 text-center font-mono">{item.qty}</td>
-                    <td className="p-2 text-right font-mono">${item.unit_price_usd.toFixed(2)}</td>
-                    <td className="p-2 text-right font-mono">${item.vat_amount_usd.toFixed(2)}</td>
+                    <td className="p-2 text-right font-mono">{money(itemAmounts(item).unit, itemAmounts(item).currency)}</td>
+                    <td className="p-2 text-right font-mono">{money(itemAmounts(item).vat, itemAmounts(item).currency)}</td>
                     <td className="p-2 text-right font-mono font-bold text-slate-900">
-                      ${item.total_usd.toFixed(2)}
+                      {money(itemAmounts(item).total, itemAmounts(item).currency)}
                     </td>
                   </tr>
                 ))}
@@ -459,25 +481,7 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
             {/* Total Breakdown */}
             <div className="flex justify-end mb-4">
               <div className="w-64 space-y-1 text-xs border border-slate-300 p-3 bg-slate-50">
-                <div className="flex justify-between text-slate-600">
-                  <span>Taxable Subtotal (excl. VAT):</span>
-                  <span className="font-mono font-bold">${taxInvoice.subtotal_usd.toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between text-slate-600">
-                  <span>UAE 5% VAT (ضريبة القيمة المضافة):</span>
-                  <span className="font-mono font-bold">${taxInvoice.vat_amount_usd.toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between text-sm font-black text-slate-900 border-t border-slate-300 pt-1">
-                  <span>Gross Total (USD):</span>
-                  <span className="font-mono">${taxInvoice.total_usd.toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between text-xs font-black text-emerald-800">
-                  <span>Total Payable in AED:</span>
-                  <span className="font-mono">AED {taxInvoice.total_aed.toFixed(2)}</span>
-                </div>
-                <div className="text-[10px] text-slate-500 text-right">
-                  Fixed Rate: 1 USD = 3.6725 AED
-                </div>
+                <InvoiceTotals invoice={taxInvoice} />
               </div>
             </div>
 
@@ -506,5 +510,47 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
         </div>
       )}
     </div>
+  );
+};
+
+/** A tax invoice's totals in the currency paid, with the AED figures the UAE VAT return needs. */
+export const InvoiceTotals: React.FC<{ invoice: TaxInvoiceData }> = ({ invoice }) => {
+  const a = invoiceAmounts(invoice);
+  const m = (n: number) => money(n, a.currency);
+  return (
+    <>
+      <div className="flex justify-between text-slate-600">
+        <span>Taxable Subtotal (excl. VAT):</span>
+        <span className="font-mono font-bold">{m(a.subtotal)}</span>
+      </div>
+      <div className="flex justify-between text-slate-600">
+        <span>UAE 5% VAT (ضريبة القيمة المضافة):</span>
+        <span className="font-mono font-bold">{m(a.vat)}</span>
+      </div>
+      <div className="flex justify-between text-sm font-black text-slate-900 border-t border-slate-300 pt-1">
+        <span>Gross Total ({a.currency}):</span>
+        <span className="font-mono">{m(a.total)}</span>
+      </div>
+      {a.currency === 'AED' ? (
+        <div className="flex justify-between text-xs text-slate-500">
+          <span>USD equivalent:</span>
+          <span className="font-mono">USD {a.totalUsd.toFixed(2)}</span>
+        </div>
+      ) : (
+        <>
+          <div className="flex justify-between text-xs font-black text-emerald-800">
+            <span>Total in AED:</span>
+            <span className="font-mono">AED {a.totalAed.toFixed(2)}</span>
+          </div>
+          <div className="flex justify-between text-xs text-slate-500">
+            <span>VAT in AED:</span>
+            <span className="font-mono">AED {a.vatAed.toFixed(2)}</span>
+          </div>
+        </>
+      )}
+      <div className="text-[10px] text-slate-500 text-right">
+        Fixed Rate: 1 USD = 3.6725 AED
+      </div>
+    </>
   );
 };

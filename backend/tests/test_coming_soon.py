@@ -118,7 +118,7 @@ class TestComingSoon(unittest.TestCase):
                            provider="simulated", amount_usd=10)
         self.db.add(sub)
         self.db.flush()
-        first = subscriptions.apply_cycle(sub, amount_usd=10, provider_ref="cycle-1", db=self.db)
+        first = subscriptions.apply_cycle(sub, amount=10, currency="USD", provider_ref="cycle-1", db=self.db)
         self.assertEqual(first.term, 1)
         self.assertEqual(sub.next_term, 2)
         # Renewal: Term 2 is coming soon. Add real lessons to Term 3 so the renewal moves on to it.
@@ -126,11 +126,11 @@ class TestComingSoon(unittest.TestCase):
         _version(self.db, "g7_t3_a", {"vocabulary_cards": [{"word_ar": "البَحْرُ"}]})
         self.db.commit()
         cache_clear()
-        second = subscriptions.apply_cycle(sub, amount_usd=10, provider_ref="cycle-2", db=self.db)
+        second = subscriptions.apply_cycle(sub, amount=10, currency="USD", provider_ref="cycle-2", db=self.db)
         self.assertEqual(second.term, 3)
         self.assertEqual(sub.next_term, 1)
         # Next renewal: Term 1 is owned and Term 2 is still coming soon, so it doesn't renew into Term 2.
-        third = subscriptions.apply_cycle(sub, amount_usd=10, provider_ref="cycle-3", db=self.db)
+        third = subscriptions.apply_cycle(sub, amount=10, currency="USD", provider_ref="cycle-3", db=self.db)
         self.assertNotEqual(third.term, 2)
 
 

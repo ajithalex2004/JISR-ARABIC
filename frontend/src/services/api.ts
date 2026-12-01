@@ -6,6 +6,8 @@ import type {
 
 export type CheckoutBody = {
   child_id: string; plan: 'term' | 'annual'; terms?: number[]; promo_code?: string; auto_renew?: boolean;
+  /** USD or AED: the parent's choice. */
+  currency?: 'USD' | 'AED';
 };
 
 export const API_BASE = ((import.meta as any).env?.VITE_API_URL ?? '');

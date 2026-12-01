@@ -7,6 +7,8 @@ import {
 import { api } from '../../services/api';
 import { FoundationProgressCard } from './FoundationProgressCard';
 import { tone } from '../common/cardTones';
+import { InvoiceTotals } from '../payment/PaywallModal';
+import { invoiceAmounts, itemAmounts, money, receiptAmount } from '../payment/pricing';
 import { ChildProfile, WeeklyDigestData, ActionableGuidanceData, TaxInvoiceData } from '../../types';
 
 interface ParentDashboardProps {
@@ -652,8 +654,7 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({ activeChild, o
                     <div className="text-slate-500 text-[11px] flex flex-wrap gap-x-3">
                       <span>Class {r.grade}</span>
                       <span>Method: <strong className="uppercase">{r.payment_method}</strong></span>
-                      <span>Subtotal: ${Number(r.subtotal_usd || 0).toFixed(2)}</span>
-                      <span>VAT (5%): ${Number(r.vat_amount_usd || 0).toFixed(2)}</span>
+                      <span>VAT (5%): {money(receiptAmount(r).vat, receiptAmount(r).currency)}</span>
                       <span>TRN: {r.trn || '100458923100003'}</span>
                     </div>
                   </div>
@@ -661,10 +662,10 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({ activeChild, o
                   <div className="flex items-center gap-3 text-right">
                     <div>
                       <div className="font-black text-slate-900 text-sm">
-                        USD {Number(r.amount_usd).toFixed(2)}
+                        {money(receiptAmount(r).amount, receiptAmount(r).currency)}
                       </div>
                       <div className="text-[10px] text-slate-500">
-                        AED {Number(r.amount_aed || (r.amount_usd * 3.6725)).toFixed(2)}
+                        {receiptAmount(r).currency === 'AED' ? money(Number(r.amount_usd), 'USD') : money(Number(r.amount_aed || r.amount_usd * 3.6725), 'AED')}
                       </div>
                     </div>
 
@@ -753,7 +754,7 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({ activeChild, o
                   <th className="p-2 text-center">Qty</th>
                   <th className="p-2 text-right">Unit Price</th>
                   <th className="p-2 text-right">VAT (5%)</th>
-                  <th className="p-2 text-right">Total (USD)</th>
+                  <th className="p-2 text-right">Total ({invoiceAmounts(selectedInvoice).currency})</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 font-medium">
@@ -766,10 +767,10 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({ activeChild, o
                       </div>
                     </td>
                     <td className="p-2 text-center font-mono">{item.qty}</td>
-                    <td className="p-2 text-right font-mono">${item.unit_price_usd.toFixed(2)}</td>
-                    <td className="p-2 text-right font-mono">${item.vat_amount_usd.toFixed(2)}</td>
+                    <td className="p-2 text-right font-mono">{money(itemAmounts(item).unit, itemAmounts(item).currency)}</td>
+                    <td className="p-2 text-right font-mono">{money(itemAmounts(item).vat, itemAmounts(item).currency)}</td>
                     <td className="p-2 text-right font-mono font-bold text-slate-900">
-                      ${item.total_usd.toFixed(2)}
+                      {money(itemAmounts(item).total, itemAmounts(item).currency)}
                     </td>
                   </tr>
                 ))}
@@ -779,22 +780,7 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({ activeChild, o
             {/* Totals */}
             <div className="flex justify-end mb-4">
               <div className="w-64 space-y-1 text-xs border border-slate-300 p-3 bg-slate-50">
-                <div className="flex justify-between text-slate-600">
-                  <span>Subtotal (excl. VAT):</span>
-                  <span className="font-mono font-bold">${selectedInvoice.subtotal_usd.toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between text-slate-600">
-                  <span>UAE 5% VAT:</span>
-                  <span className="font-mono font-bold">${selectedInvoice.vat_amount_usd.toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between text-sm font-black text-slate-900 border-t border-slate-300 pt-1">
-                  <span>Gross Total (USD):</span>
-                  <span className="font-mono">${selectedInvoice.total_usd.toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between text-xs font-black text-emerald-800">
-                  <span>Total Payable (AED):</span>
-                  <span className="font-mono">AED {selectedInvoice.total_aed.toFixed(2)}</span>
-                </div>
+                <InvoiceTotals invoice={selectedInvoice} />
               </div>
             </div>
 

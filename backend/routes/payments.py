@@ -110,11 +110,12 @@ class CheckoutStartRequest(BaseModel):
     term: Optional[int] = None
     promo_code: Optional[str] = None
     auto_renew: bool = False
+    currency: str = "USD"               # USD or AED: the parent's choice
 
 
 @router.get('/prices')
 def prices():
-    """Current prices (USD, VAT included): per term, the annual plan and its discount."""
+    """Current prices in USD and AED (VAT included): per term, the annual plan and its discount."""
     return pricing.price_list()
 
 
@@ -123,7 +124,8 @@ def quote(req: CheckoutStartRequest, db: Session=Depends(get_db), actor: Princip
     """Price of a purchase with any promo code applied (also validates the code)."""
     require_child(db, actor, req.child_id, PARENT_ROLES)
     return subscriptions.get_quote(child_id=req.child_id, plan=req.plan, terms=req.terms, term=req.term,
-                                   promo_code=req.promo_code or "", auto_renew=req.auto_renew, db=db)
+                                   promo_code=req.promo_code or "", auto_renew=req.auto_renew, db=db,
+                                   currency=req.currency)
 
 
 @router.post('/start-checkout')
@@ -133,7 +135,7 @@ def start_checkout(req: CheckoutStartRequest, db: Session=Depends(get_db), actor
     parent = db.get(User, actor.id)
     result = subscriptions.start_checkout(child_id=req.child_id, grade=req.grade, plan=req.plan, terms=req.terms,
                                           term=req.term, promo_code=req.promo_code or "", auto_renew=req.auto_renew,
-                                          parent=parent, db=db)
+                                          parent=parent, db=db, currency=req.currency)
     audit_event("payment.checkout_started", user_id=getattr(actor, "id", None), child_id=req.child_id, status=result.get("provider"))
     return result
 

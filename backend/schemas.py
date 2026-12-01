@@ -243,6 +243,13 @@ class TaxInvoiceItem(BaseModel):
     description_ar: str
     description_en: str
     qty: int = 1
+    # In the currency paid (USD or AED); the *_usd fields are USD equivalents.
+    currency: str = "USD"
+    unit_price: float = 0.0
+    discount: float = 0.0
+    taxable_amount: float = 0.0
+    vat_amount: float = 0.0
+    total: float = 0.0
     unit_price_usd: float
     discount_usd: float
     taxable_amount_usd: float
@@ -262,6 +269,13 @@ class TaxInvoiceResponse(BaseModel):
     grade: int
     package_type: str
     payment_method: str
+    # The invoice currency (what the parent paid in) and its amounts; AED figures for the UAE VAT return.
+    currency: str = "USD"
+    subtotal: float = 0.0
+    vat_amount: float = 0.0
+    total: float = 0.0
+    subtotal_aed: float = 0.0
+    vat_amount_aed: float = 0.0
     currency_usd: str = "USD"
     currency_aed: str = "AED"
     fx_rate: float = 3.6725

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowRight, FileText, Printer, RefreshCw } from 'lucide-react';
 import { ChildProfile, PaymentReceipt, Subscription, TaxInvoiceData } from '../../types';
 import { api } from '../../services/api';
+import { invoiceAmounts, money, receiptAmount } from '../payment/pricing';
 
 const date = (iso: string | null) => iso ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
 
@@ -27,7 +28,7 @@ function SubscriptionRow({ sub, onChange }: { sub: Subscription; onChange: (s: S
         {sub.plan === 'annual' ? 'Full year' : 'Per term'} · {sub.child_name} · Class {sub.grade}
       </div>
       <div className="text-xs text-slate-500">
-        USD {sub.renewal_price_usd.toFixed(2)} every {sub.renewal_months} months
+        {money(sub.renewal_price ?? sub.renewal_price_usd, sub.currency ?? 'USD')} every {sub.renewal_months} months
         {sub.plan === 'term' && sub.next_term ? ` · next: Term ${sub.next_term}` : ''}
       </div>
       <div className={`text-xs font-semibold ${ended ? 'text-slate-500' : sub.status === 'past_due' ? 'text-red-700' : 'text-emerald-800'}`}>
@@ -82,7 +83,7 @@ export const SubscriptionView: React.FC<{ activeChild: ChildProfile | null; onBa
         : <div className="bg-white border border-slate-200 divide-y">{receipts.map((r) => <div key={r.receipt_number} className="p-4 flex items-center justify-between gap-3">
           <div>
             <div className="font-bold text-slate-800">{receiptLabel(r)}</div>
-            <div className="text-xs text-slate-500">{date(r.created_at)} · Receipt {r.receipt_number} · Invoice {r.tax_invoice_number} · USD {r.amount_usd.toFixed(2)} · {r.status}</div>
+            <div className="text-xs text-slate-500">{date(r.created_at)} · Receipt {r.receipt_number} · Invoice {r.tax_invoice_number} · {money(receiptAmount(r).amount, receiptAmount(r).currency)} · {r.status}</div>
           </div>
           <button onClick={() => showInvoice(r.receipt_number)} className="text-xs font-bold text-[#58337E] flex items-center gap-1 shrink-0"><FileText className="w-4 h-4" />View Invoice</button>
         </div>)}</div>}
@@ -105,18 +106,28 @@ export const SubscriptionView: React.FC<{ activeChild: ChildProfile | null; onBa
         <thead className="bg-slate-100"><tr><th className="p-1.5 text-left">Description</th><th className="p-1.5 text-right">Price</th><th className="p-1.5 text-right">Discount</th><th className="p-1.5 text-right">VAT 5%</th><th className="p-1.5 text-right">Total</th></tr></thead>
         <tbody>{invoice.items.map((item, i) => <tr key={i} className="border-t border-slate-200">
           <td className="p-1.5">{item.description_en}<div dir="rtl" className="text-slate-500">{item.description_ar}</div></td>
-          <td className="p-1.5 text-right font-mono">{item.unit_price_usd.toFixed(2)}</td>
-          <td className="p-1.5 text-right font-mono">{(item.discount_usd || 0).toFixed(2)}</td>
-          <td className="p-1.5 text-right font-mono">{item.vat_amount_usd.toFixed(2)}</td>
-          <td className="p-1.5 text-right font-mono font-bold">{item.total_usd.toFixed(2)}</td>
+          <td className="p-1.5 text-right font-mono">{(item.unit_price ?? item.unit_price_usd).toFixed(2)}</td>
+          <td className="p-1.5 text-right font-mono">{(item.discount ?? item.discount_usd ?? 0).toFixed(2)}</td>
+          <td className="p-1.5 text-right font-mono">{(item.vat_amount ?? item.vat_amount_usd).toFixed(2)}</td>
+          <td className="p-1.5 text-right font-mono font-bold">{(item.total ?? item.total_usd).toFixed(2)}</td>
         </tr>)}</tbody>
       </table>
       <div className="text-right space-y-0.5">
-        <div>Taxable amount: <span className="font-mono">USD {invoice.subtotal_usd.toFixed(2)}</span></div>
-        <div>VAT 5%: <span className="font-mono">USD {invoice.vat_amount_usd.toFixed(2)}</span></div>
-        <div className="font-black">Total: <span className="font-mono">USD {invoice.total_usd.toFixed(2)} (AED {invoice.total_aed.toFixed(2)})</span></div>
+        <InvoiceSummary invoice={invoice} />
         <div className="text-slate-500">Payment: {invoice.payment_method} · {invoice.status}</div>
       </div>
     </div>}
   </div>;
 };
+
+/** An invoice's totals in the currency paid (with AED VAT, or the USD equivalent of an AED invoice). */
+function InvoiceSummary({ invoice }: { invoice: TaxInvoiceData }) {
+  const a = invoiceAmounts(invoice);
+  const other = a.currency === 'AED' ? `USD ${a.totalUsd.toFixed(2)}` : `AED ${a.totalAed.toFixed(2)}`;
+  return <>
+    <div>Taxable amount: <span className="font-mono">{money(a.subtotal, a.currency)}</span></div>
+    <div>VAT 5%: <span className="font-mono">{money(a.vat, a.currency)}</span>
+      {a.currency !== 'AED' && <span className="font-mono"> (AED {a.vatAed.toFixed(2)})</span>}</div>
+    <div className="font-black">Total: <span className="font-mono">{money(a.total, a.currency)} ({other})</span></div>
+  </>;
+}

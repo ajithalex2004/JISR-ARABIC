@@ -115,7 +115,7 @@ def _check_auto_renew(terms: List[int], auto_renew: bool) -> None:
 
 
 def start_checkout(*, child_id: str, grade: int, plan: str, terms, term, promo_code: str, auto_renew: bool,
-                   parent: User, db: Session, currency: str = "USD") -> dict:
+                   parent: User, db: Session, currency: str = "USD", source: Optional[str] = None) -> dict:
     """Begin a purchase: a Stripe hosted-checkout URL, or (outside production, without Stripe) a simulated payment."""
     child = _child(child_id, db)
     chosen = _plan_terms(plan, terms, term)
@@ -127,11 +127,16 @@ def start_checkout(*, child_id: str, grade: int, plan: str, terms, term, promo_c
     currency = pricing.clean_currency(currency)
     price = pricing.quote(chosen, promo_pct=promo_pct, currency=currency)
     plan_name = "annual" if len(chosen) == 3 else "term"
+    # The upgrade prompt that led here (upgrade report): counted now, and on the payment it leads to.
+    from backend.modules.billing import upgrade_tracking
+    source = upgrade_tracking.clean_source(source)
+    if source:
+        upgrade_tracking.record(db, event="checkout_started", source=source, actor=parent, currency=currency)
 
     mode = provider()
     if mode == "stripe":
         return {"provider": "stripe", "checkout_url": _stripe_session(child, grade, chosen, plan_name, price, promo,
-                                                                      promo_pct, auto_renew, parent)["url"]}
+                                                                      promo_pct, auto_renew, parent, source)["url"]}
     if mode == "unavailable":
         raise ApplicationError(503, "Online card payments are not set up yet. Please use a school voucher or contact us.")
 
@@ -141,14 +146,15 @@ def start_checkout(*, child_id: str, grade: int, plan: str, terms, term, promo_c
         sub = Subscription(parent_id=child.parent_id, child_id=child.id, grade=grade, plan=plan_name,
                            next_term=chosen[0] if plan_name == "term" else None, status="active", provider="simulated",
                            currency=currency, renewal_amount=renewal, amount_usd=pricing.to_usd(renewal, currency),
-                           promo_code=promo or None)
+                           promo_code=promo or None, upgrade_source=source)
         db.add(sub)
         db.flush()
         txn = apply_cycle(sub, amount=price["total"], currency=currency, provider_ref=f"sim-{uuid.uuid4()}",
                           promo=promo, db=db)
     else:
         txn = record_purchase(child=child, grade=grade, terms=chosen, amount=price["total"], currency=currency,
-                              provider_ref=f"sim-{uuid.uuid4()}", payment_method="simulated", promo=promo, db=db)
+                              provider_ref=f"sim-{uuid.uuid4()}", payment_method="simulated", promo=promo,
+                              source=source, db=db)
     db.commit()
     _email(txn, db)
     return {"provider": "simulated", "status": "succeeded", "receipt_number": txn.receipt_number,
@@ -156,10 +162,11 @@ def start_checkout(*, child_id: str, grade: int, plan: str, terms, term, promo_c
             "currency": currency, "amount": float(txn.paid_amount), "amount_usd": float(txn.amount_usd)}
 
 
-def _stripe_session(child, grade, terms, plan_name, price, promo, promo_pct, auto_renew, parent) -> dict:
+def _stripe_session(child, grade, terms, plan_name, price, promo, promo_pct, auto_renew, parent, source=None) -> dict:
     currency = price["currency"]
     meta = {"flow": "checkout_v2", "child_id": child.id, "parent_id": child.parent_id or "", "grade": str(grade),
-            "terms": ",".join(map(str, terms)), "plan": plan_name, "promo_code": promo or "", "currency": currency}
+            "terms": ",".join(map(str, terms)), "plan": plan_name, "promo_code": promo or "", "currency": currency,
+            "source": source or ""}
     label = "Annual pass (Terms 1, 2 and 3)" if plan_name == "annual" else f"Term{'s' if len(terms) > 1 else ''} {', '.join(map(str, terms))}"
     product = {"name": f"JISR Arabic - Class {grade} - {label}",
                "description": f"For {child.name}. Price includes 5% UAE VAT."}
@@ -205,7 +212,7 @@ def _unlock(child_id: str, grade: int, terms: List[int], receipt: str, db) -> No
 
 def record_purchase(*, child: ChildProfile, grade: int, terms: List[int], amount: float, currency: str, provider_ref: str,
                     payment_method: str, promo: str = "", subscription: Optional[Subscription] = None,
-                    payment_intent: Optional[str] = None, db: Session) -> PaymentTransaction:
+                    payment_intent: Optional[str] = None, source: Optional[str] = None, db: Session) -> PaymentTransaction:
     """Store a confirmed payment with its receipt and tax invoice numbers, and unlock its terms (idempotent).
 
     `amount` is what was charged, in `currency` (USD or AED); the *_usd columns get its USD equivalents."""
@@ -230,6 +237,7 @@ def record_purchase(*, child: ChildProfile, grade: int, terms: List[int], amount
         receipt_number=f"FHM-{stamp}-{txn_id[:8].upper()}", tax_invoice_number=f"INV-{stamp}-{txn_id[:6].upper()}",
         provider_event_id=provider_ref, terms_purchased=",".join(map(str, terms)),
         subscription_id=subscription.id if subscription else None, provider_payment_intent_id=payment_intent,
+        upgrade_source=source or None,
     )
     db.add(txn)
     _unlock(child.id, grade, terms, txn.receipt_number, db)
@@ -262,7 +270,7 @@ def apply_cycle(sub: Subscription, *, amount: float, currency: str, provider_ref
     method = CARD_SUBSCRIPTION if sub.provider == "stripe" else "simulated_subscription"
     return record_purchase(child=child, grade=grade, terms=terms, amount=amount, currency=currency, provider_ref=provider_ref,
                            payment_method=method, promo=promo if first else "", subscription=sub,
-                           payment_intent=payment_intent, db=db)
+                           payment_intent=payment_intent, source=sub.upgrade_source if first else None, db=db)
 
 
 def _renewal_term(sub: Subscription, child: ChildProfile, grade: int, db) -> int:
@@ -317,6 +325,11 @@ def _paid(obj: dict, field: str):
                                 "Turn off Adaptive Pricing / other currencies in the Stripe Dashboard.")
 
 
+def _source(meta: dict) -> Optional[str]:
+    from backend.modules.billing.upgrade_tracking import clean_source
+    return clean_source(meta.get("source"))
+
+
 def _id(value) -> Optional[str]:
     """A Stripe reference that may arrive as an id or as an expanded object."""
     return value.get("id") if isinstance(value, dict) else value
@@ -333,7 +346,8 @@ def _subscription_from_meta(provider_id: str, meta: dict, db) -> Optional[Subscr
     sub = Subscription(parent_id=meta.get("parent_id") or None, child_id=meta["child_id"], grade=int(meta.get("grade") or 1),
                        plan=plan, next_term=terms[0] if plan == "term" else None, status="incomplete", provider="stripe",
                        provider_subscription_id=provider_id, currency=currency, renewal_amount=renewal,
-                       amount_usd=pricing.to_usd(renewal, currency), promo_code=meta.get("promo_code") or None)
+                       amount_usd=pricing.to_usd(renewal, currency), promo_code=meta.get("promo_code") or None,
+                       upgrade_source=_source(meta))
     db.add(sub)
     db.flush()
     return sub
@@ -357,6 +371,7 @@ def handle_event(event_type: str, obj: dict, db: Session) -> Optional[dict]:
         txn = record_purchase(child=child, grade=int(meta.get("grade") or child.default_grade or 1), terms=terms,
                               amount=amount, currency=currency, provider_ref=obj.get("id"),
                               payment_method="card", promo=meta.get("promo_code") or "",
+                              source=_source(meta),
                               payment_intent=_id(obj.get("payment_intent")), db=db)
         db.commit()
         _email(txn, db)

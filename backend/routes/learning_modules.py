@@ -111,6 +111,24 @@ def save_foundation_progress(req: FoundationProgressRequest, db: Session = Depen
     from backend.modules.curriculum.foundation import mark_completed
     return {"success": True, "child_id": req.child_id, "completed": mark_completed(db, req.child_id, req.lesson_ids)}
 
+@router.get('/foundation/certificates')
+def foundation_certificates(child_id: str = Query(..., max_length=36), db: Session = Depends(get_db),
+                            actor: Principal = Depends(get_current_user)):
+    """The learner's Foundation certificates (Stage A, whole course) and progress towards them."""
+    require_child(db, actor, child_id, FAMILY_ROLES)
+    from backend.modules.curriculum.certificates import certificates
+    return {"success": True, **certificates(db, child_id)}
+
+@router.get('/foundation/certificates/verify/{code}')
+def verify_foundation_certificate(code: str, db: Session = Depends(get_db)):
+    """A certificate's public page: first name only. Public, so anyone can check a shared certificate."""
+    from backend.errors import ApplicationError
+    from backend.modules.curriculum.certificates import verify
+    found = verify(db, code)
+    if found is None:
+        raise ApplicationError(404, "No certificate has this code.")
+    return {"success": True, "valid": True, **found}
+
 @router.get('/mindmaps')
 def list_mindmaps(grade: int = Query(5, ge=1, le=12), term: int = Query(1, ge=1, le=3)):
     """Concept-map chapters for the requested grade/term, built from the official syllabus."""

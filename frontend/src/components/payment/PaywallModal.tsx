@@ -4,6 +4,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { ChildProfile, PayCurrency, PriceQuote, TaxInvoiceData } from '../../types';
+import { lastClickedSource } from '../../services/upgradeTracking';
 import { CURRENCIES, PRICES, both, invoiceAmounts, itemAmounts, money, saveCurrency, savedCurrency } from './pricing';
 
 interface PaywallModalProps {
@@ -113,7 +114,7 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
         await showReceipt(res.receipt_number);
         return;
       }
-      const res = await api.startCheckout({ ...body!, grade });
+      const res = await api.startCheckout({ ...body!, grade, source: lastClickedSource() });
       if (res.provider === 'stripe' && res.checkout_url) {
         window.location.href = res.checkout_url; // Stripe's secure payment page; it returns to the app afterwards
         return;

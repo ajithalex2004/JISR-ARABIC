@@ -15,6 +15,7 @@ import { AuthModal } from './components/auth/AuthModal';
 import { PaywallModal } from './components/payment/PaywallModal';
 import { WordSplitModal } from './components/learning/WordSplitModal';
 import { UpgradeCard, UpgradeProvider, UpgradeRequest } from './components/payment/UpgradeCard';
+import { trackClicked } from './services/upgradeTracking';
 import { AskFahimModal } from './components/ai/AskFahimModal';
 import { ArabicSetupModal } from './components/onboarding/ArabicSetupModal';
 import { OPEN_ARABIC_SETUP_EVENT, shouldOfferArabicSetup } from './services/arabicSetup';
@@ -249,13 +250,13 @@ export function App() {
   /** Ask Fahim a ready-made question (the same paid-plan rules as the Ask Fahim button). */
   const askFahimAbout = (question: string) => {
     if (isGuest) return promptSignup();
-    if (askFahimLocked) return handleOpenPaywall(undefined, undefined, undefined, 'ask_fahim');
+    if (askFahimLocked) return handleOpenPaywall(undefined, undefined, undefined, 'ask_fahim', 'ask_fahim_button');
     setAskFahimQuestion(question);
     setIsAskFahimOpen(true);
   };
   const openAskFahim = () => {
     if (isGuest) return promptSignup();
-    if (askFahimLocked) return handleOpenPaywall(undefined, undefined, undefined, 'ask_fahim');
+    if (askFahimLocked) return handleOpenPaywall(undefined, undefined, undefined, 'ask_fahim', 'ask_fahim_button');
     setAskFahimQuestion('');
     setIsAskFahimOpen(true);
   };
@@ -328,7 +329,10 @@ export function App() {
     }
   };
 
-  const handleOpenPaywall = (grade?: number, term?: number, chapterName?: string, feature: 'content' | 'ask_fahim' = 'content') => {
+  /** Open the plans screen; `source` names the button or prompt for the upgrade report. */
+  const handleOpenPaywall = (grade?: number, term?: number, chapterName?: string, feature: 'content' | 'ask_fahim' = 'content',
+                             source = 'other') => {
+    trackClicked(source);
     setPaywallFeature(feature);
     setPaywallGrade(grade ?? activeChild?.default_grade ?? 5);
     setPaywallTerm(term ?? activeChild?.selected_term ?? 1);
@@ -360,7 +364,7 @@ export function App() {
       return;
     }
     setPendingBuy(null);
-    handleOpenPaywall(pendingBuy.grade, pendingBuy.term);
+    handleOpenPaywall(pendingBuy.grade, pendingBuy.term, undefined, 'content', 'store_app');
   }, [pendingBuy, sessionChecked, user]);
 
   const appContent = (
@@ -450,7 +454,7 @@ export function App() {
             onSelectGrade={setAppGrade}
             onChildUpdated={handleChildUpdated}
             onSelectLesson={handleSelectLesson}
-            onOpenPaywall={handleOpenPaywall}
+            onOpenPaywall={(g, t, chapter, source) => handleOpenPaywall(g, t, chapter, 'content', source)}
             onOpenOnboarding={() => setIsOnboardingOpen(true)}
             onSelectView={setCurrentView}
             onOpenAskFahim={openAskFahim}
@@ -542,7 +546,7 @@ export function App() {
           <ProfileView
             user={user}
             activeChild={activeChild}
-            onOpenPaywall={() => handleOpenPaywall()}
+            onOpenPaywall={() => handleOpenPaywall(undefined, undefined, undefined, 'content', 'profile')}
             onOpenOnboarding={() => setIsOnboardingOpen(true)}
             onSelectView={setCurrentView}
             onLogout={handleLogout}
@@ -550,7 +554,7 @@ export function App() {
           />
         )}
         {currentView === 'subscriptions' && (
-          <SubscriptionView activeChild={activeChild} onBack={() => setCurrentView('profile')} onOpenPaywall={() => handleOpenPaywall()} />
+          <SubscriptionView activeChild={activeChild} onBack={() => setCurrentView('profile')} onOpenPaywall={() => handleOpenPaywall(undefined, undefined, undefined, 'content', 'subscriptions')} />
         )}
 
         {currentView === 'reader' && (
@@ -567,7 +571,7 @@ export function App() {
         {currentView === 'parent' && ['parent', 'admin'].includes(user?.role || '') && (
           <ParentDashboard
             activeChild={activeChild}
-            onOpenPaywall={() => handleOpenPaywall()}
+            onOpenPaywall={() => handleOpenPaywall(undefined, undefined, undefined, 'content', 'parent_dashboard')}
             onOpenOnboarding={() => setIsOnboardingOpen(true)}
             onOpenFoundation={() => selectView('foundation')}
           />
@@ -659,9 +663,10 @@ export function App() {
       : user?.role === 'learner' ? 'student' : 'parent') as 'guest' | 'student' | 'parent' | 'staff',
     hasPlan: !askFahimLocked && !isGuest,
     open: (r: UpgradeRequest) => {
-      if (isGuest) return promptSignup();
-      if (r.reason === 'ask_fahim') return handleOpenPaywall(undefined, undefined, undefined, 'ask_fahim');
-      handleOpenPaywall(r.grade, r.term, r.chapterName);
+      const source = r.source || `${r.reason}_card`;
+      if (isGuest) { trackClicked(source); return promptSignup(); }  // credited if they pay after signing up
+      if (r.reason === 'ask_fahim') return handleOpenPaywall(undefined, undefined, undefined, 'ask_fahim', source);
+      handleOpenPaywall(r.grade, r.term, r.chapterName, 'content', source);
     },
   };
 

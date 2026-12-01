@@ -120,6 +120,8 @@ class PaymentTransaction(Base):
     paid_subtotal = Column(Numeric(10, 2), nullable=True)
     paid_vat = Column(Numeric(10, 2), nullable=True)
     paid_discount = Column(Numeric(10, 2), nullable=True)
+    # The upgrade prompt that led to this purchase (e.g. "chapter_card"), for the upgrade report.
+    upgrade_source = Column(String(40), nullable=True, index=True)
     package_type = Column(String(50), default="term")  # term, annual
     status = Column(String(50), default="succeeded")
     payment_method = Column(String(50), default="card")  # card, voucher, school_license
@@ -674,6 +676,7 @@ class Subscription(Base):
     amount_usd = Column(Numeric(10, 2), nullable=True)           # renewal price (USD equivalent)
     currency = Column(String(10), nullable=True)                 # USD or AED (empty: USD, from before AED prices)
     renewal_amount = Column(Numeric(10, 2), nullable=True)       # renewal price in `currency`
+    upgrade_source = Column(String(40), nullable=True)           # the prompt that led to it (first payment)
     promo_code = Column(String(50), nullable=True)               # applied to the first payment only
     current_period_end = Column(DateTime, nullable=True)
     cancel_at_period_end = Column(Boolean, default=False)
@@ -775,3 +778,32 @@ class FoundationProgress(Base):
     child_id = Column(String(36), ForeignKey("child_profiles.id"), nullable=False, index=True)
     lesson_id = Column(String(60), nullable=False)
     completed_at = Column(DateTime, default=datetime.datetime.utcnow)
+
+
+class UpgradeEvent(Base):
+    """An upgrade prompt shown or clicked, or a checkout started from one (the upgrade report).
+
+    Payments themselves are counted from PaymentTransaction.upgrade_source."""
+    __tablename__ = "upgrade_events"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, index=True)
+    event = Column(String(20), nullable=False)                   # shown | clicked | checkout_started
+    source = Column(String(40), nullable=False, index=True)      # e.g. chapter_card, ask_fahim_button
+    user_id = Column(String(36), nullable=True)
+    role = Column(String(20), nullable=True)                     # parent, learner, or empty for visitors
+    currency = Column(String(10), nullable=True)                 # checkout_started: USD or AED
+
+
+class FoundationCertificate(Base):
+    """A Foundation in Basic Arabic certificate a learner has earned: Stage A, or the whole course.
+
+    `code` is printed on the certificate and opens its public page (/certificate/<code>)."""
+    __tablename__ = "foundation_certificates"
+    __table_args__ = (UniqueConstraint("child_id", "kind", name="uq_foundation_certificate"),)
+
+    code = Column(String(20), primary_key=True)                  # e.g. JISR-7KQ2-M9XD
+    child_id = Column(String(36), ForeignKey("child_profiles.id"), nullable=False, index=True)
+    kind = Column(String(20), nullable=False)                    # stage_a | full
+    earned_at = Column(DateTime, nullable=False)                 # when the last lesson needed was finished
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)

@@ -9,6 +9,7 @@ import { TutorAssignments } from './TutorAssignments';
 import WordReviewQueue from './WordReviewQueue';
 import { BookletsAdmin } from './BookletsAdmin';
 import { NativeAudioAdmin } from './NativeAudioAdmin';
+import { UpgradeReportAdmin } from './UpgradeReportAdmin';
 
 type TabProps = { openParent: (email: string) => void; parentQuery: string };
 
@@ -16,6 +17,7 @@ const TABS = [
   { key: 'students', label: 'Students', render: ({ openParent }: TabProps) => <StudentsAdmin onOpenParent={openParent} /> },
   { key: 'parents', label: 'Parents', render: ({ parentQuery }: TabProps) => <ParentsAdmin initialQuery={parentQuery} /> },
   { key: 'payments', label: 'Payments', render: () => <PaymentsAdmin /> },
+  { key: 'upgrades', label: 'Upgrade prompts', render: () => <UpgradeReportAdmin /> },
   { key: 'subscriptions', label: 'Subscriptions', render: () => <SubscriptionsAdmin /> },
   { key: 'promos', label: 'Promo codes', render: () => <PromoCodesAdmin /> },
   { key: 'content', label: 'Content', render: () => <ContentProgress /> },

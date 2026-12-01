@@ -1,4 +1,5 @@
-import React, { createContext, useContext } from 'react';
+import React, { createContext, useContext, useEffect } from 'react';
+import { trackShown } from '../../services/upgradeTracking';
 import { CheckCircle2, Lock, Sparkles } from 'lucide-react';
 import { both } from './pricing';
 
@@ -13,6 +14,8 @@ export interface UpgradeRequest {
   /** For a locked Foundation stage: its letter and English title. */
   stage?: string;
   stageTitle?: string;
+  /** Which prompt this is, for the upgrade report (defaults to "<reason>_card"). */
+  source?: string;
 }
 
 interface UpgradeContextValue {
@@ -68,9 +71,12 @@ interface UpgradeCardProps extends UpgradeRequest {
  */
 export const UpgradeCard: React.FC<UpgradeCardProps> = ({ className = '', compact = false, ...request }) => {
   const { viewer, hasPlan, open } = useUpgrade();
-  if (viewer === 'staff') return null;
   // A locked chapter or term is shown whatever else is paid; Ask Fahim and Foundation prompts only to free learners.
-  if (hasPlan && (request.reason === 'ask_fahim' || request.reason === 'foundation')) return null;
+  const hidden = viewer === 'staff' || (hasPlan && (request.reason === 'ask_fahim' || request.reason === 'foundation'));
+  const source = request.source || `${request.reason}_card`;
+  useEffect(() => { if (!hidden) trackShown(source); }, [hidden, source]);
+  if (hidden) return null;
+  request = { ...request, source };
   const copy = COPY[request.reason];
   const priceLine = `${both((p) => p.term)} per term · Full year ${both((p) => p.annual)} (save 15%)`;
   const cta = viewer === 'guest' ? 'Create a JISR Account' : viewer === 'student' ? 'How to unlock' : 'See plans & unlock';

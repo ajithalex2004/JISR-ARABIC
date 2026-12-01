@@ -15,7 +15,7 @@ interface CatalogueViewProps {
   user?: User | null;
   activeChild: ChildProfile | null;
   onSelectLesson: (lessonId: string) => void;
-  onOpenPaywall: (grade: number, term: number, chapterName?: string) => void;
+  onOpenPaywall: (grade: number, term: number, chapterName?: string, source?: string) => void;
   onOpenOnboarding?: () => void;
   onSelectView?: (view: string) => void;
   onOpenAskFahim?: () => void;
@@ -237,7 +237,7 @@ export const CatalogueView: React.FC<CatalogueViewProps> = ({
                 value=""
                 onChange={(e) => {
                   const g = Number(e.target.value);
-                  if (g) onOpenPaywall(g, 1);
+                  if (g) onOpenPaywall(g, 1, undefined, 'catalogue_other_grade');
                 }}
                 className="border border-slate-300 rounded-lg px-2 py-1 bg-white text-slate-800"
               >
@@ -607,7 +607,7 @@ export const CatalogueView: React.FC<CatalogueViewProps> = ({
           </div>
           {!isTermUnlocked && !termComingSoon && (
             <button
-              onClick={() => onOpenPaywall(selectedGrade, selectedTerm, currentTermInfo?.demo_chapter_name)}
+              onClick={() => onOpenPaywall(selectedGrade, selectedTerm, currentTermInfo?.demo_chapter_name, 'catalogue_unlock_term')}
               className="text-xs font-bold text-[#6c5ce7] hover:text-[#5b47fb] flex items-center gap-1.5 bg-purple-50 px-3.5 py-2 rounded-xl transition-colors border border-purple-200 self-start sm:self-auto"
             >
               <Lock className="w-3.5 h-3.5" />
@@ -705,7 +705,7 @@ export const CatalogueView: React.FC<CatalogueViewProps> = ({
                         </button>
                       ) : (
                         <button
-                          onClick={() => onOpenPaywall(selectedGrade, selectedTerm, currentTermInfo?.demo_chapter_name)}
+                          onClick={() => onOpenPaywall(selectedGrade, selectedTerm, currentTermInfo?.demo_chapter_name, 'catalogue_locked_chapter')}
                           className="w-full bg-slate-100 hover:bg-purple-50 hover:text-[#6c5ce7] text-slate-600 font-bold py-2 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-colors"
                         >
                           <Lock className="w-3.5 h-3.5" />

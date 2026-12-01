@@ -4,7 +4,7 @@ import type { PayCurrency, PaymentReceipt, TaxInvoiceData, TaxInvoiceItem } from
 
 export const PRICES: Record<PayCurrency, { term: number; annual: number; annualList: number }> = {
   USD: { term: 10, annual: 25.5, annualList: 30 },
-  AED: { term: 37, annual: 94, annualList: 110 },
+  AED: { term: 37, annual: 94, annualList: 111 },
 };
 export const CURRENCIES: PayCurrency[] = ['USD', 'AED'];
 

@@ -2,7 +2,7 @@
 
 Prices are set in two currencies, both including 5% UAE VAT; the parent chooses which to pay in:
   * One term: USD 10 or AED 37. Two terms: USD 20 or AED 74.
-  * All three terms bought together (the annual plan): USD 25.50 (list USD 30, 15% off) or AED 94 (list AED 110).
+  * All three terms bought together (the annual plan): USD 25.50 (list USD 30, 15% off) or AED 94 (list AED 111 = 3 x AED 37, 15% off).
 Records keep the amount actually charged in its currency, plus its USD equivalent for reports
 (AED is pegged at 3.6725 per USD).
   * A promo code (e.g. JISR10, set up by an admin) takes a further percentage off; each code is
@@ -26,7 +26,7 @@ VAT_RATE = 0.05
 AED_PER_USD = 3.6725  # the official UAE dirham peg
 PRICES = {
     "USD": {"term": PRICE_PER_TERM_USD, "annual": PRICE_ANNUAL_PASS_USD, "annual_list": ANNUAL_LIST_PRICE_USD},
-    "AED": {"term": 37.0, "annual": 94.0, "annual_list": 110.0},
+    "AED": {"term": 37.0, "annual": 94.0, "annual_list": 111.0},
 }
 CURRENCIES = tuple(PRICES)
 

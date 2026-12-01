@@ -152,14 +152,14 @@ class CheckoutAndSubscriptionsTest(unittest.TestCase):
 
     def test_aed_prices_and_quote(self):
         prices = self.client.get("/api/payments/prices").json()["currencies"]
-        self.assertEqual((prices["AED"]["term"], prices["AED"]["annual"], prices["AED"]["annual_list"]), (37.0, 94.0, 110.0))
+        self.assertEqual((prices["AED"]["term"], prices["AED"]["annual"], prices["AED"]["annual_list"]), (37.0, 94.0, 111.0))
         self.assertEqual(prices["USD"]["annual"], 25.5)
         res = self.client.post("/api/payments/quote", headers=self._headers(),
                                json={"child_id": "child_0", "plan": "annual", "promo_code": "jisr10", "currency": "AED"})
         self.assertEqual(res.status_code, 200, res.text)
         data = res.json()
         self.assertEqual((data["currency"], data["list_price"], data["annual_discount"], data["promo_discount"], data["total"]),
-                         ("AED", 110.0, 16.0, 9.4, 84.6))
+                         ("AED", 111.0, 17.0, 9.4, 84.6))
         self.assertEqual(data["total_usd"], 23.04)          # its USD equivalent at the peg
         two = self.client.post("/api/payments/quote", headers=self._headers(),
                                json={"child_id": "child_0", "terms": [1, 2], "currency": "aed"}).json()

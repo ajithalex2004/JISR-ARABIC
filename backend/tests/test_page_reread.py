@@ -78,6 +78,32 @@ class RereadTests(unittest.TestCase):
         # A restored page is not re-read again.
         self.assertEqual(page_reread.pending(self.db).count(), 1)
 
+    def test_the_copyright_notice_does_not_count_against_a_new_reading(self):
+        notice = ("جميع الحقوق محفوظة لوزارة التربية والتعليم لا\nيسمح بإعادة إصدار هذه الصفحة أو جزء منها أو\n"
+                  "خزينها في نطاق استعادة المعلومات أو نقلها بأي\nشكل من الأشكال من دون إذن مسبق من الناشر.\n")
+        page = self.page(8)
+        page.ocr_text_ar = notice + "قاموسي المصور\nأكتب\nعمري"
+        self.db.commit()
+        with patch("backend.modules.curriculum.page_ocr.transcribe_page_image", return_value="قاموسي الْمُصَوَّر\nأَكْتُبُ\nعُمْرِي"):
+            page_reread.batch(self.db, max_pages=1)
+        self.assertEqual(self.page(8).reread_status, "replaced")
+
+    def test_a_teacher_checked_page_is_re_read_when_asked_and_loses_its_sign_off(self):
+        with patch("backend.modules.curriculum.page_ocr.transcribe_page_image", return_value=NEW):
+            self.assertEqual(page_reread.reread_now(self.db, "moe_gr3_vol1_2023", 10), "replaced")
+        self.assertEqual((self.page(10).ocr_text_ar, self.page(10).review_status), (NEW, "ai_reread"))
+
+    def test_a_run_re_reads_the_listed_pages_in_the_background(self):
+        factory = sessionmaker(bind=self.engine)
+        with patch("backend.modules.curriculum.page_ocr.transcribe_page_image", return_value=NEW), \
+                patch.object(page_reread.threading, "Thread") as thread:
+            self.assertTrue(page_reread.start_run([("moe_gr3_vol1_2023", 8), ("moe_gr3_vol1_2023", 10)], factory))
+            self.assertFalse(page_reread.start_run([], factory))   # one run at a time
+            page_reread._run(*thread.call_args.kwargs["args"])
+        state = page_reread.run_state()
+        self.assertEqual((state["running"], state["done"], state["counts"]), (False, 2, {"replaced": 2}))
+        self.db.expire_all()
+        self.assertEqual(self.page(10).ocr_text_ar, NEW)
 
     def test_admin_screen_endpoints(self):
         from fastapi.testclient import TestClient
@@ -101,6 +127,11 @@ class RereadTests(unittest.TestCase):
                 self.assertEqual(client.get("/api/admin/page-reread/pages", params={"outcome": "replaced"}).json()["pages"][0]["pdf_page"], 8)
                 # A teacher-checked page is not re-read from the screen either.
                 self.assertEqual(client.post("/api/admin/page-reread/moe_gr3_vol1_2023/10/run").status_code, 409)
+                with patch("backend.modules.curriculum.page_reread.start_run", return_value=True) as start:
+                    listed = client.post("/api/admin/page-reread/run-listed", json={"free_only": True}).json()
+                    self.assertEqual(listed["pages"], 2)
+                    client.post("/api/admin/page-reread/run-listed", json={"include_checked": True})
+                    self.assertEqual([p for _, p in start.call_args.args[0]], [8, 9, 10])
                 self.assertEqual(client.get("/api/admin/page-reread/moe_gr3_vol1_2023/99").status_code, 404)
                 self.assertTrue(client.post("/api/admin/page-reread/moe_gr3_vol1_2023/8/restore").json()["success"])
                 self.assertEqual(client.get("/api/admin/page-reread/moe_gr3_vol1_2023/8").json()["text"], OLD)

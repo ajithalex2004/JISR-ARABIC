@@ -32,6 +32,23 @@ _PROMPT = (
 _ARABIC_LETTER = re.compile(r"[ء-ي]")
 
 
+# Lines of the publisher's copyright notice, printed sideways in every page's margin
+# ("جميع الحقوق محفوظة لوزارة التربية والتعليم لا يسمح بإعادة إصدار هذه الصفحة أو جزء منها أو
+# تخزينها في نطاق استعادة المعلومات ... من دون إذن مسبق من الناشر"). A PDF's text layer often
+# splits it over several lines, so each piece is recognised on its own.
+_NOTICE_LINE = re.compile(
+    r"الحقوق\s*محفوظة|محفوظة\s*لوزارة|يسمح\s*بإعادة|إصدار\s*هذه\s*الصفحة|استعادة\s*المعلومات"
+    r"|ت?خزينها\s*في\s*نطاق|إذن\s*مسبق|مسبق\s*من\s*الناشر|^\s*لوزارة\s*التربية\s*والتعليم\s*(لا)?\s*$"
+    r"|^\s*جميع\s*الحقوق\s*$")
+
+
+def drop_copyright_notice(text: str) -> str:
+    """The text without the lines of the margin copyright notice."""
+    if not text:
+        return text or ""
+    return "\n".join(line for line in text.split("\n") if not _NOTICE_LINE.search(line))
+
+
 def is_fragmented_text(text: str) -> bool:
     """True when a PDF text layer has broken vowelled Arabic into one-or-two-letter lines.
 

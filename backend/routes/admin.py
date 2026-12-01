@@ -670,7 +670,7 @@ def page_reread_page(edition_id: str, pdf_page: int, db: Session = Depends(get_d
     return found
 
 @router.post('/page-reread/{edition_id}/{pdf_page}/run')
-def page_reread_run(edition_id: str, pdf_page: int, db: Session = Depends(get_db),
+def page_reread_run(edition_id: str, pdf_page: int, force: bool = False, db: Session = Depends(get_db),
                     actor: Principal = Depends(get_current_user)):
     """Re-read one page from its image now."""
     require_roles(actor, ('admin',))
@@ -679,13 +679,47 @@ def page_reread_run(edition_id: str, pdf_page: int, db: Session = Depends(get_db
     current = page_detail(db, edition_id, pdf_page)
     if current is None:
         raise HTTPException(status_code=404, detail='This page has no stored text')
-    if current["outcome"] == "teacher_checked":
-        raise HTTPException(status_code=409, detail='A teacher has checked this page; it is not re-read')
+    if current["outcome"] == "teacher_checked" and not force:
+        raise HTTPException(status_code=409, detail='A teacher has checked this page; re-read it only if you are sure (force)')
     try:
         outcome = reread_now(db, edition_id, pdf_page)
     except AIUnavailable as exc:
         raise HTTPException(status_code=503, detail=f'The AI is not available right now: {exc}')
     return {"success": True, "outcome": outcome, "page": page_detail(db, edition_id, pdf_page)}
+
+class PageRereadBulk(BaseModel):
+    edition_id: Optional[str] = None
+    outcome: Optional[str] = None
+    free_only: bool = False
+    include_checked: bool = False
+
+
+@router.post('/page-reread/run-listed')
+def page_reread_run_listed(req: PageRereadBulk, db: Session = Depends(get_db),
+                           actor: Principal = Depends(get_current_user)):
+    """Re-read every page the screen lists (same filters) now, in the background.
+
+    Teacher-checked pages are included only when include_checked is set."""
+    require_roles(actor, ('admin',))
+    from backend.database import SessionLocal
+    from backend.modules.curriculum.page_reread import list_pages, start_run
+    rows = list_pages(db, edition_id=req.edition_id, outcome=req.outcome, free_only=req.free_only, limit=1000)
+    pages = [(p["edition_id"], p["pdf_page"]) for p in rows
+             if req.include_checked or p["outcome"] != "teacher_checked"]
+    if not pages:
+        return {"success": True, "started": False, "pages": 0}
+    if not start_run(pages, SessionLocal):
+        raise HTTPException(status_code=409, detail='A re-reading run is already going; wait for it to finish')
+    return {"success": True, "started": True, "pages": len(pages)}
+
+
+@router.get('/page-reread/run-listed')
+def page_reread_run_state(actor: Principal = Depends(get_current_user)):
+    """Progress of the current (or last) re-read-now run."""
+    require_roles(actor, ('admin', 'tutor'))
+    from backend.modules.curriculum.page_reread import run_state
+    return run_state()
+
 
 @router.post('/page-reread/{edition_id}/{pdf_page}/restore')
 def page_reread_restore(edition_id: str, pdf_page: int, db: Session = Depends(get_db),

@@ -315,6 +315,10 @@ def _clean_ocr_paragraphs(raw_text: str, printed_page: int) -> list[str]:
             "استمع إلى الدرس وتدرب على النطق السليم للكلمات والعبارات العربية المقررة."
         ]
 
+    # The publisher's copyright notice from the page margin is not lesson text: drop its lines
+    # (a PDF text layer splits it over several lines), then any leftover stamp.
+    from backend.modules.curriculum.page_ocr import drop_copyright_notice
+    raw_text = drop_copyright_notice(raw_text)
     # Remove repeated copyright stamp
     cleaned = re.sub(r'جميع الحقوق(جميع الحقوق| محفوظة)*', '', raw_text)
     # Remove artifact ASCII corruption symbols from scanned PDFs

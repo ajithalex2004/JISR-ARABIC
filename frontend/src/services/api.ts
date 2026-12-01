@@ -229,9 +229,22 @@ export const api = {
     if (!res.ok) throw new Error(await parseErrorDetail(res, 'Could not load the page'));
     return res.json();
   },
-  async adminPageRereadRun(editionId: string, pdfPage: number) {
-    const res = await authenticatedFetch(`${API_BASE}/api/admin/page-reread/${encodeURIComponent(editionId)}/${pdfPage}/run`, { method: 'POST' });
+  async adminPageRereadRun(editionId: string, pdfPage: number, force = false) {
+    const res = await authenticatedFetch(`${API_BASE}/api/admin/page-reread/${encodeURIComponent(editionId)}/${pdfPage}/run${force ? '?force=true' : ''}`, { method: 'POST' });
     if (!res.ok) throw new Error(await parseErrorDetail(res, 'Could not re-read the page'));
+    return res.json();
+  },
+  /** Re-read every page the screen lists now (same filters), in the background. */
+  async adminPageRereadRunListed(body: { edition_id?: string; outcome?: string; free_only?: boolean; include_checked?: boolean }) {
+    const res = await authenticatedFetch(`${API_BASE}/api/admin/page-reread/run-listed`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error(await parseErrorDetail(res, 'Could not start re-reading'));
+    return res.json();
+  },
+  async adminPageRereadRunState() {
+    const res = await authenticatedFetch(`${API_BASE}/api/admin/page-reread/run-listed`);
+    if (!res.ok) throw new Error(await parseErrorDetail(res, 'Could not load the run'));
     return res.json();
   },
   async adminPageRereadRestore(editionId: string, pdfPage: number) {

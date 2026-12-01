@@ -41,6 +41,8 @@ export function PageRereadAdmin() {
   const [busy, setBusy] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
+  const [includeChecked, setIncludeChecked] = useState(false);
+  const [run, setRun] = useState<{ running?: boolean; total?: number; done?: number; counts?: Record<string, number>; paused?: string } | null>(null);
 
   const loadSummary = useCallback(() => {
     api.adminPageRereadStatus().then(setStatus).catch((e: Error) => setError(e.message));
@@ -53,6 +55,36 @@ export function PageRereadAdmin() {
 
   useEffect(loadSummary, [loadSummary]);
   useEffect(loadPages, [loadPages]);
+
+  // While a re-read-now run is going, follow it and refresh the list as pages finish.
+  useEffect(() => {
+    api.adminPageRereadRunState().then(setRun).catch(() => undefined);
+  }, []);
+  useEffect(() => {
+    if (!run?.running) return;
+    const timer = window.setInterval(() => {
+      api.adminPageRereadRunState().then((s) => {
+        setRun(s);
+        if (!s.running) { loadSummary(); loadPages(); }
+      }).catch(() => undefined);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [run?.running, loadSummary, loadPages]);
+
+  const checkedListed = pages.filter((p) => p.outcome === 'teacher_checked').length;
+  const toRun = includeChecked ? pages.length : pages.length - checkedListed;
+  const runListed = async () => {
+    if (!toRun) return;
+    if (!window.confirm(`Re-read ${toRun} page${toRun === 1 ? '' : 's'} from their scans now? This takes about 10–20 seconds a page.`
+      + (includeChecked && checkedListed ? `\n\n${checkedListed} teacher-checked page${checkedListed === 1 ? '' : 's'} will get new text and need checking again.` : ''))) return;
+    setError(''); setNote('');
+    try {
+      await api.adminPageRereadRunListed({ edition_id: edition || undefined, outcome: outcome || undefined, free_only: freeOnly, include_checked: includeChecked });
+      setRun(await api.adminPageRereadRunState());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not start re-reading');
+    }
+  };
 
   const openPage = (row: PageRow) => {
     setError(''); setNote(''); setShowOld(false);
@@ -120,6 +152,22 @@ export function PageRereadAdmin() {
       <span className="pb-1 text-slate-500">{pages.length} pages</span>
     </div>
 
+    <div className="flex flex-wrap items-center gap-3 text-sm border border-emerald-200 bg-emerald-50 p-3">
+      <button type="button" onClick={runListed} disabled={!!run?.running || !toRun}
+        className="px-3 py-1.5 font-bold bg-emerald-900 text-white disabled:opacity-50">
+        Re-read these {toRun} pages now
+      </button>
+      <label className="flex items-center gap-2">
+        <input type="checkbox" checked={includeChecked} onChange={(e) => setIncludeChecked(e.target.checked)} />
+        Include teacher-checked pages ({checkedListed})
+      </label>
+      {run?.total ? <span role="status" className="text-slate-700">
+        {run.running ? `Re-reading… ${run.done} of ${run.total} pages` : `Last run: ${run.done} of ${run.total} pages`}
+        {run.counts && Object.keys(run.counts).length > 0 && ` (${Object.entries(run.counts).map(([k, n]) => `${LABELS[k as Outcome] || k}: ${n}`).join(', ')})`}
+        {run.paused && ` — paused, the AI is not available: ${run.paused}`}
+      </span> : null}
+    </div>
+
     <div className="grid gap-4 lg:grid-cols-[18rem_1fr]">
       <ul className="border border-slate-200 max-h-[36rem] overflow-y-auto divide-y divide-slate-100 text-sm" aria-label="Pages">
         {pages.length === 0 && <li className="p-3 text-slate-500">No pages match.</li>}
@@ -144,14 +192,19 @@ export function PageRereadAdmin() {
             </div>
             <div className="flex flex-wrap gap-2">
               <button type="button" disabled={!!busy || open.outcome === 'teacher_checked'}
-                onClick={() => act('Approve', () => api.teacherReviewPage(open.edition_id, open.pdf_page, 'Checked against the scan (page re-reading)'),
+                title="Only when the text on the right matches the scan. Approved pages are not re-read automatically."
+                onClick={() => window.confirm('Approve only if the text on the right matches the scan, in the same order. Approved pages are not re-read automatically. Approve this page?') && act('Approve', () => api.teacherReviewPage(open.edition_id, open.pdf_page, 'Checked against the scan (page re-reading)'),
                   () => setNote('Approved: this page is marked teacher-checked and will not be re-read.'))}
                 className="px-3 py-1.5 text-sm font-bold bg-emerald-900 text-white disabled:opacity-50">
-                {busy === 'Approve' ? 'Saving…' : 'Approve'}
+                {busy === 'Approve' ? 'Saving…' : 'Approve (matches scan)'}
               </button>
-              <button type="button" disabled={!!busy || open.outcome === 'teacher_checked'}
-                onClick={() => act('Re-read', () => api.adminPageRereadRun(open.edition_id, open.pdf_page),
-                  (r) => setNote(`Re-read: ${LABELS[(r?.outcome as Outcome)] || r?.outcome}.`))}
+              <button type="button" disabled={!!busy}
+                onClick={() => {
+                  const checked = open.outcome === 'teacher_checked';
+                  if (checked && !window.confirm('This page is teacher-checked. Re-read it from the scan anyway? It will get new text and need checking again.')) return;
+                  act('Re-read', () => api.adminPageRereadRun(open.edition_id, open.pdf_page, checked),
+                  (r) => setNote(`Re-read: ${LABELS[(r?.outcome as Outcome)] || r?.outcome}.`));
+                }}
                 className="px-3 py-1.5 text-sm font-bold border-2 border-emerald-900 text-emerald-900 disabled:opacity-50">
                 {busy === 'Re-read' ? 'Reading the scan…' : 'Re-read now'}
               </button>

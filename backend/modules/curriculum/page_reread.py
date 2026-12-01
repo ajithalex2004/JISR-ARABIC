@@ -16,6 +16,7 @@ reading order, without the margin notice, keeping the printed vowel marks).
 import datetime
 import logging
 import re
+import threading
 import time
 from typing import Optional
 
@@ -48,7 +49,7 @@ def reread_page(db: Session, page) -> str:
     """Read one page again from its image; returns the outcome stored in reread_status.
 
     Raises AIUnavailable when no AI provider can answer (the batch stops and tries later)."""
-    from backend.modules.curriculum.page_ocr import has_usable_text, transcribe_page_image
+    from backend.modules.curriculum.page_ocr import drop_copyright_notice, has_usable_text, transcribe_page_image
     now = datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
     image = page_image(page.book_edition_id, page.pdf_page)
     if image is None:
@@ -56,16 +57,18 @@ def reread_page(db: Session, page) -> str:
     else:
         text = transcribe_page_image(image, page_label=f"{page.book_edition_id} p{page.pdf_page}")
         old = page.ocr_text_ar or ""
+        # The old text is compared without the margin copyright notice the new reading leaves out.
+        old_lesson = drop_copyright_notice(old)
         if not text or not has_usable_text(text):
             # Nothing readable came back; a page with little or no text keeps what it had.
-            outcome = "failed" if has_usable_text(old) else "kept"
-        elif _letters(old) and _letters(text) < MIN_SHARE_OF_OLD * _letters(old):
+            outcome = "failed" if has_usable_text(old_lesson) else "kept"
+        elif _letters(old_lesson) and _letters(text) < MIN_SHARE_OF_OLD * _letters(old_lesson):
             outcome = "kept"
         else:
             if page.ocr_text_original is None:
                 page.ocr_text_original = old
             page.ocr_text_ar = text
-            page.review_status = "ai_reread"
+            page.review_status = "ai_reread"   # a teacher's earlier sign-off was for the old text
             page.confidence = 0.9
             outcome = "replaced"
     page.reread_status = outcome
@@ -188,6 +191,50 @@ def page_detail(db: Session, edition_id: str, pdf_page: int) -> Optional[dict]:
             "reviewed_at": page.reviewed_at.isoformat() if page.reviewed_at else None,
             "text": page.ocr_text_ar or "", "original_text": page.ocr_text_original,
             "has_image": page_image(edition_id, pdf_page) is not None}
+
+
+_run_lock = threading.Lock()
+_run_state: dict = {"running": False}
+
+
+def run_state() -> dict:
+    return dict(_run_state)
+
+
+def start_run(pages: list, session_factory) -> bool:
+    """Re-read the given pages (edition_id, pdf_page) now, one after another, in a background
+    thread with its own database session. False when a run is already going."""
+    with _run_lock:
+        if _run_state.get("running"):
+            return False
+        _run_state.clear()
+        _run_state.update({"running": True, "total": len(pages), "done": 0, "counts": {},
+                           "started_at": datetime.datetime.now(datetime.UTC).isoformat()})
+    threading.Thread(target=_run, args=(list(pages), session_factory), daemon=True).start()
+    return True
+
+
+def _run(pages: list, session_factory) -> None:
+    db = session_factory()
+    try:
+        for edition_id, pdf_page in pages:
+            try:
+                outcome = reread_now(db, edition_id, pdf_page) or "missing"
+            except AIUnavailable as exc:
+                db.rollback()
+                _run_state["paused"] = str(exc)[:200]
+                break
+            except Exception as exc:  # one bad page must not stop the rest
+                db.rollback()
+                logger.warning("page re-read failed for %s p%s: %s", edition_id, pdf_page, exc)
+                outcome = "failed"
+            counts = _run_state["counts"]
+            counts[outcome] = counts.get(outcome, 0) + 1
+            _run_state["done"] += 1
+    finally:
+        db.close()
+        _run_state["running"] = False
+        _run_state["finished_at"] = datetime.datetime.now(datetime.UTC).isoformat()
 
 
 def reread_now(db: Session, edition_id: str, pdf_page: int) -> Optional[str]:

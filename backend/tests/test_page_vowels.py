@@ -11,8 +11,8 @@ from backend.database import Base
 from backend.models import VowelledLine
 from backend.modules.curriculum import vowels
 
-PLAIN = "لوزارة التربية والتعليم"
-GOOD = "لِوِزَارَةِ التَّرْبِيَةِ وَالتَّعْلِيمِ"
+PLAIN = "المدرسة الجديدة جميلة"
+GOOD = "الْمَدْرَسَةُ الْجَدِيدَةُ جَمِيلَةٌ"
 CHANGED = "لِوِزَارَةِ التَّرْبِيَةِ وَالتَّعَلُّمِ"   # a letter added: must be refused
 
 

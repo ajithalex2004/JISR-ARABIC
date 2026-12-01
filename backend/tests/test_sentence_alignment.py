@@ -149,7 +149,7 @@ class TestPageAlignments(unittest.TestCase):
              patch("backend.ai.gateway.generate", return_value=reply) as gen:
             lines = alignment.get_page_alignments(self.db, 14, "moe_gr7_vol1_2023")
             again = alignment.get_page_alignments(self.db, 14, "moe_gr7_vol1_2023")
-        page.assert_called_with(pdf_page=14, edition_id="moe_gr7_vol1_2023", db=self.db)
+        page.assert_called_with(pdf_page=14, edition_id="moe_gr7_vol1_2023", db=self.db, vowels=False)
         gen.assert_called_once()  # stored after the first visit
         self.assertEqual([line["en"] for line in lines], ["Lesson one", "The horse is fast."])
         self.assertEqual(lines[1]["chunks"], [{"ar": [0], "en": [0, 1]}, {"ar": [1], "en": [3]}])

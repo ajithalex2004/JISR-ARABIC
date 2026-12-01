@@ -242,7 +242,8 @@ def get_page_alignments(db: Session, pdf_page: int, edition_id: Optional[str] = 
     """
     from backend.modules.curriculum.authoring import get_ocr_page
 
-    page = get_ocr_page(pdf_page=pdf_page, edition_id=edition_id, db=db)
+    # The original lines (before vowel marks are added): the reader matches lines without their marks.
+    page = get_ocr_page(pdf_page=pdf_page, edition_id=edition_id, db=db, vowels=False)
     pairs = list(dict.fromkeys(page_line_pairs(page)))
     results = get_alignments(db, pairs, trusted=True, max_new=MAX_NEW_PER_PAGE)
     return [{"ar": a, "en": e, "chunks": c} for (a, e), c in zip(pairs, results) if c]

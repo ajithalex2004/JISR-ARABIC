@@ -403,6 +403,22 @@ class ScannedPage(Base):
     review_note = Column(Text, nullable=True)
 
 
+class VowelledLine(Base):
+    """A textbook line with its vowel marks (tashkeel) added by the AI.
+
+    Scanned pages often lose the book's vowel marks, and the reader's Arab-English (Arabizi) line
+    is only spelled from vowelled words. The AI adds the marks once per line; a line is only kept
+    when its letters are exactly the original's (only marks were added).
+    """
+    __tablename__ = "vowelled_lines"
+
+    key = Column(String(64), primary_key=True)       # sha256 of the original line
+    original = Column(Text, nullable=False)
+    vowelled = Column(Text, nullable=False)
+    provider = Column(String(40), nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+
+
 class WordGloss(Base):
     """An English meaning of one Arabic word and its teacher review.
 

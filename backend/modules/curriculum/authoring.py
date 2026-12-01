@@ -410,8 +410,14 @@ def layout_lines(page: dict) -> dict:
 layout_card_lines = layout_lines
 
 
-def get_ocr_page(pdf_page: int, edition_id: str | None = None, db: Session | None = None):
-    return layout_lines(_get_ocr_page(pdf_page, edition_id=edition_id, db=db))
+def get_ocr_page(pdf_page: int, edition_id: str | None = None, db: Session | None = None, vowels: bool = True):
+    """A reader page. With vowels, lines that lost their vowel marks get them back (vowels.py), so
+    every word can show its Arab-English spelling; the English is translated from the original lines."""
+    page = layout_lines(_get_ocr_page(pdf_page, edition_id=edition_id, db=db))
+    if vowels and db is not None:
+        from backend.modules.curriculum.vowels import vowel_page
+        page = vowel_page(page, db)
+    return page
 
 
 def _get_ocr_page(pdf_page: int, edition_id: str | None = None, db: Session | None = None):

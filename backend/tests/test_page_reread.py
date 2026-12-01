@@ -79,5 +79,36 @@ class RereadTests(unittest.TestCase):
         self.assertEqual(page_reread.pending(self.db).count(), 1)
 
 
+    def test_admin_screen_endpoints(self):
+        from fastapi.testclient import TestClient
+        from backend.api.dependencies import get_current_user
+        from backend.database import get_db
+        from backend.main import app
+        from backend.modules.identity.access import Principal
+        app.dependency_overrides[get_db] = lambda: self.db
+        app.dependency_overrides[get_current_user] = lambda: Principal(id="a1", email="a@test.local", role="admin", is_verified=True)
+        try:
+            with TestClient(app) as client, \
+                    patch("backend.modules.curriculum.page_ocr.transcribe_page_image", return_value=NEW), \
+                    patch("backend.modules.curriculum.access.free_chapter_pages", lambda edition_id, db: {8, 9}):
+                books = client.get("/api/admin/page-reread/books").json()["books"]
+                self.assertEqual(books, [{"edition_id": "moe_gr3_vol1_2023", "pages": 3,
+                                          "outcomes": {"not_yet": 2, "teacher_checked": 1}}])
+                free = client.get("/api/admin/page-reread/pages", params={"free_only": "true"}).json()["pages"]
+                self.assertEqual([p["pdf_page"] for p in free], [8, 9])
+                run = client.post("/api/admin/page-reread/moe_gr3_vol1_2023/8/run").json()
+                self.assertEqual((run["outcome"], run["page"]["text"], run["page"]["original_text"]), ("replaced", NEW, OLD))
+                self.assertEqual(client.get("/api/admin/page-reread/pages", params={"outcome": "replaced"}).json()["pages"][0]["pdf_page"], 8)
+                # A teacher-checked page is not re-read from the screen either.
+                self.assertEqual(client.post("/api/admin/page-reread/moe_gr3_vol1_2023/10/run").status_code, 409)
+                self.assertEqual(client.get("/api/admin/page-reread/moe_gr3_vol1_2023/99").status_code, 404)
+                self.assertTrue(client.post("/api/admin/page-reread/moe_gr3_vol1_2023/8/restore").json()["success"])
+                self.assertEqual(client.get("/api/admin/page-reread/moe_gr3_vol1_2023/8").json()["text"], OLD)
+                app.dependency_overrides[get_current_user] = lambda: Principal(id="p1", email="p@test.local", role="parent", is_verified=True)
+                self.assertEqual(client.get("/api/admin/page-reread/books").status_code, 403)
+        finally:
+            app.dependency_overrides.clear()
+
+
 if __name__ == "__main__":
     unittest.main()

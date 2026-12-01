@@ -114,7 +114,7 @@ export function bareArabic(s: string): string {
   return s.replace(MARKS, '').replace(/[^ء-ي]/g, '').replace(/^(وال|بال|فال|كال|لل|ال)/, '');
 }
 
-/** Stage A of Foundation in Basic Arabic (free for everyone): what the "Basics" phone shows. */
+/** Stage A of Foundation to Basic Arabic (free for everyone): what the "Basics" phone shows. */
 export interface FoundationStageA {
   titleEn: string;
   stage: { id: string; title_ar: string; title_en: string; summary_en: string };

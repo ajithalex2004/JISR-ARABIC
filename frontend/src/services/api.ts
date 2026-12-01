@@ -1075,7 +1075,7 @@ export const api = {
     return res.json();
   },
 
-  /** Foundation in Basic Arabic: stages A-D with their lessons, activities and quizzes. */
+  /** Foundation to Basic Arabic: stages A-D with their lessons, activities and quizzes. */
   async getFoundation() {
     const res = await authenticatedFetch(`${API_BASE}/api/modules/foundation`);
     return jsonOrThrow(res);

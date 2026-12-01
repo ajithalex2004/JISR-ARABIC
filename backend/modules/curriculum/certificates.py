@@ -1,4 +1,4 @@
-"""Foundation in Basic Arabic certificates.
+"""Foundation to Basic Arabic certificates.
 
 Earned from the progress kept on the learner's account:
   * stage_a: every Stage A lesson finished (Stage A is free, so every learner can earn it);
@@ -27,7 +27,7 @@ KINDS = {
         "summary_en": "the 28 Arabic letters, their shapes, the King letters and the sounds that are easy to confuse",
     },
     "full": {
-        "title_en": "Foundation in Basic Arabic",
+        "title_en": "Foundation to Basic Arabic",
         "title_ar": "أَسَاسِيَّاتُ اللُّغَةِ العَرَبِيَّةِ",
         "summary_en": "all five stages: letters, reading rules, first grammar, writing and everyday Arabic",
     },

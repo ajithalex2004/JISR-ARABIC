@@ -6,7 +6,7 @@ import { FoundationPhone } from './journey/FoundationPhone';
 import { loadSession, type Session } from './journey/journeyApi';
 
 const CLASSES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-// "Basics" in the class picker: Stage A of Foundation in Basic Arabic (free for everyone).
+// "Basics" in the class picker: Stage A of Foundation to Basic Arabic (free for everyone).
 const BASICS = 0;
 
 // Hangers of the bridge: x positions between the two feet of the arch.
@@ -69,7 +69,7 @@ export function Hero({ onEnter }: { onEnter: EnterApp }) {
   const ref = useRef<HTMLElement>(null);
   // undefined while checking for a login; null for visitors.
   const [session, setSession] = useState<Session | null | undefined>(undefined);
-  // Opens on Basics (Foundation in Basic Arabic, Stage A free); a class is one tap away.
+  // Opens on Basics (Foundation to Basic Arabic, Stage A free); a class is one tap away.
   const [grade, setGrade] = useState(BASICS);
 
   useEffect(() => {
@@ -123,7 +123,7 @@ export function Hero({ onEnter }: { onEnter: EnterApp }) {
           <div className="jl-classpick jl-rise" style={{ ['--d' as string]: 3 }}>
             <span className="jl-classpick__label" id="jl-classpick">{session ? 'Your child’s class' : 'Pick your child’s class'}</span>
             <div className="jl-classpick__row" role="group" aria-labelledby="jl-classpick">
-              <button type="button" aria-pressed={grade === BASICS} aria-label="Basics: Foundation in Basic Arabic" onClick={() => setGrade(BASICS)}>
+              <button type="button" aria-pressed={grade === BASICS} aria-label="Basics: Foundation to Basic Arabic" onClick={() => setGrade(BASICS)}>
                 Basics
               </button>
               {CLASSES.map((c) => (
@@ -134,7 +134,7 @@ export function Hero({ onEnter }: { onEnter: EnterApp }) {
             </div>
             <p className="jl-classpick__hint">
               {grade === BASICS
-                ? 'Basics: Stage A of Foundation in Basic Arabic, the letters and how they join. Free for everyone.'
+                ? 'Basics: Stage A of Foundation to Basic Arabic, the letters and how they join. Free for everyone.'
                 : session ? `Signed in: the phone shows ${session.childName}’s real chapters and progress.` : 'The phone shows that class’s real chapters, live from the app.'}
             </p>
           </div>

@@ -210,7 +210,7 @@ class TestAccessControl(unittest.TestCase):
             "/api/curriculum/reader/free-pages",  # which book pages are free (page numbers only)
             "/api/payments/upgrade-event",  # upgrade prompts shown/clicked, visitors included; rate-limited
             "/api/modules/foundation/certificates/verify/{code}",  # a shared certificate: first name only; rate-limited
-            "/api/modules/foundation",  # Foundation in Basic Arabic: Stage A for everyone, the rest with a paid plan
+            "/api/modules/foundation",  # Foundation to Basic Arabic: Stage A for everyone, the rest with a paid plan
             "/api/audio/recordings/{recording_id}",  # native-speaker clips, played like the rest of the audio
             "/api/curriculum/textbook-info/{edition_id}",
             "/api/curriculum/word-gloss",  # rate-limited and cached in main.py: it calls the AI model

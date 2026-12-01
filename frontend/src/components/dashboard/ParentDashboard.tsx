@@ -15,7 +15,7 @@ interface ParentDashboardProps {
   activeChild: ChildProfile | null;
   onOpenPaywall: () => void;
   onOpenOnboarding?: () => void;
-  /** Open the Foundation in Basic Arabic course. */
+  /** Open the Foundation to Basic Arabic course. */
   onOpenFoundation?: () => void;
 }
 
@@ -255,7 +255,7 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({ activeChild, o
         </div>
       </div>
 
-      {/* Foundation in Basic Arabic: progress kept on the child's account */}
+      {/* Foundation to Basic Arabic: progress kept on the child's account */}
       {activeChild && <FoundationProgressCard childId={activeChild.id} childName={activeChild.name} onOpenFoundation={onOpenFoundation} />}
 
       {/* Skill Breakdown (Honest Evidence-Based Assessment) */}

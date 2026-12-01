@@ -48,7 +48,7 @@ export default function CertificatePage({ code }: { code: string }) {
             <div>
               <h2 className="text-lg sm:text-xl font-black text-amber-300">Start your child's Arabic journey too</h2>
               <p className="text-sm text-emerald-100 mt-1">
-                Foundation in Basic Arabic teaches the letters, reading rules and first grammar, step by step, for CBSE learners in the UAE.
+                Foundation to Basic Arabic teaches the letters, reading rules and first grammar, step by step, for CBSE learners in the UAE.
                 Stage A is free, with no card needed.
               </p>
             </div>

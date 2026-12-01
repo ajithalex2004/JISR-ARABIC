@@ -65,7 +65,7 @@ export function Curriculum() {
           <ul>
             <li className="jl-grades__basics">
               <a href="/?view=foundation" className="jl-grade jl-grade--basics">
-                <span>Basics · before Class 1</span><strong>Foundation in Basic Arabic</strong>
+                <span>Basics · before Class 1</span><strong>Foundation to Basic Arabic</strong>
                 <span className="jl-grade__ar">Stage A free: the letters and how they join</span>
               </a>
             </li>

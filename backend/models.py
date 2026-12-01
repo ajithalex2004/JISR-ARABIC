@@ -752,7 +752,7 @@ class RecordedAudio(Base):
 
 
 class FoundationTranslation(Base):
-    """A Foundation in Basic Arabic lesson explained in a parent's language (AI-translated, saved once).
+    """A Foundation to Basic Arabic lesson explained in a parent's language (AI-translated, saved once).
 
     source_hash ties the translation to the English text it came from, so editing a lesson makes
     a new translation instead of serving a stale one.
@@ -770,7 +770,7 @@ class FoundationTranslation(Base):
 
 
 class FoundationProgress(Base):
-    """A Foundation in Basic Arabic lesson a learner has finished (all quiz answers right)."""
+    """A Foundation to Basic Arabic lesson a learner has finished (all quiz answers right)."""
     __tablename__ = "foundation_progress"
     __table_args__ = (UniqueConstraint("child_id", "lesson_id", name="uq_foundation_progress"),)
 
@@ -796,7 +796,7 @@ class UpgradeEvent(Base):
 
 
 class FoundationCertificate(Base):
-    """A Foundation in Basic Arabic certificate a learner has earned: Stage A, or the whole course.
+    """A Foundation to Basic Arabic certificate a learner has earned: Stage A, or the whole course.
 
     `code` is printed on the certificate and opens its public page (/certificate/<code>)."""
     __tablename__ = "foundation_certificates"

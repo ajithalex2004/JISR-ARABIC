@@ -1,4 +1,4 @@
-"""Foundation in Basic Arabic: four stages (A to D) taught before Class 1.
+"""Foundation to Basic Arabic: four stages (A to D) taught before Class 1.
 
 A  Letters and writing      B  Reading mechanics
 C  First grammar            D  Writing and punctuation
@@ -928,7 +928,7 @@ def foundation_course(paid: bool = True) -> Dict[str, Any]:
     stages = STAGES if paid else [s if s["id"] in FREE_STAGES else _locked_stage(s) for s in STAGES]
     return {
         "title_ar": "أَسَاسِيَّاتُ اللُّغَةِ العَرَبِيَّةِ",
-        "title_en": "Foundation in Basic Arabic",
+        "title_en": "Foundation to Basic Arabic",
         "summary_en": "Five stages, from the alphabet to everyday Arabic, taken before Class 1.",
         "alphabet": [{"letter": l, "name": n, "sound_en": s, "king": l in KING_LETTERS} for l, n, s in ALPHABET],
         "vowel_marks": VOWEL_MARKS,

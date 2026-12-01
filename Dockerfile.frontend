@@ -36,10 +36,17 @@ COPY --from=builder /app/dist /usr/share/nginx/html
 COPY ${NGINX_CONF} /etc/nginx/nginx.conf
 COPY nginx/security_headers.conf /etc/nginx/security_headers.conf
 
+# Self-hosting (NGINX_CONF=nginx/nginx.selfhost.conf, SELFHOST_TLS=1): HTTPS server blocks and a
+# temporary certificate until the real one is issued. The start-up script does nothing elsewhere.
+RUN apk add --no-cache openssl
+COPY nginx/selfhost/jisr.conf.template /etc/nginx/selfhost/jisr.conf.template
+COPY nginx/selfhost/40-jisr-selfhost.sh /docker-entrypoint.d/40-jisr-selfhost.sh
+RUN chmod 755 /docker-entrypoint.d/40-jisr-selfhost.sh
+
 # Add healthcheck for web gateway
 HEALTHCHECK --interval=20s --timeout=5s --start-period=5s --retries=3 \
-    CMD wget -q --spider http://localhost/ || wget -q --spider http://localhost:8080/ || exit 1
+    CMD wget -q --spider http://localhost/healthz || wget -q --spider http://localhost:8080/ || exit 1
 
-EXPOSE 80
+EXPOSE 80 443
 
 CMD ["nginx", "-g", "daemon off;"]

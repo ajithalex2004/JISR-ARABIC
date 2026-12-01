@@ -51,7 +51,9 @@ RUN groupadd -g 10001 jisr && \
     useradd -u 10001 -g jisr -s /bin/bash -m jisr
 
 # Prepare directories for temporary audio synthesis cache and task artifacts
-RUN mkdir -p /app/tmp/audio-cache /app/tmp/task-artifacts && \
+# /app/content is where self-hosting mounts the content volume (textbook scans, OCR, uploads);
+# creating it here makes a new volume start out owned by the app user.
+RUN mkdir -p /app/tmp/audio-cache /app/tmp/task-artifacts /app/content && \
     chown -R jisr:jisr /app
 
 # Copy application backend codebase and assets

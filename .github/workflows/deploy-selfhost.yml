@@ -1,0 +1,52 @@
+# Deploy to JISR's own server (e.g. in a UAE data centre) after each change to main passes CI.
+#
+# OFF until the repository variable SELFHOST_DEPLOY is set to "true", so it does nothing while
+# production runs on Railway. To turn it on (Settings > Secrets and variables > Actions):
+#   Variables: SELFHOST_DEPLOY = true
+#              SELFHOST_APP_DIR = /opt/jisr            (optional; where the project is on the server)
+#   Secrets:   SELFHOST_HOST         server IP or name
+#              SELFHOST_USER         SSH user that can run docker (e.g. jisr)
+#              SELFHOST_SSH_KEY      that user's private deploy key
+#              SELFHOST_KNOWN_HOSTS  output of: ssh-keyscan -p <port> <server>
+#              SELFHOST_PORT         optional, default 22
+# Full guide: docs/SELFHOST_DEPLOYMENT.md
+name: Deploy to own server
+
+on:
+  workflow_run:
+    workflows: ["JISR Arabic CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-selfhost
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy over SSH
+    if: >-
+      vars.SELFHOST_DEPLOY == 'true' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Run scripts/selfhost/deploy.sh on the server
+        env:
+          SSH_KEY: ${{ secrets.SELFHOST_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.SELFHOST_KNOWN_HOSTS }}
+          HOST: ${{ secrets.SELFHOST_HOST }}
+          USER_NAME: ${{ secrets.SELFHOST_USER }}
+          PORT: ${{ secrets.SELFHOST_PORT || '22' }}
+          APP_DIR: ${{ vars.SELFHOST_APP_DIR || '/opt/jisr' }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key -p "$PORT" -o StrictHostKeyChecking=yes "$USER_NAME@$HOST" \
+            "cd '$APP_DIR' && ./scripts/selfhost/deploy.sh"

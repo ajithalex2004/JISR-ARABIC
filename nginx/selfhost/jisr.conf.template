@@ -1,0 +1,131 @@
+# Self-hosted server blocks: ${APP_DOMAIN} (the web app) and ${API_DOMAIN} (the API, also used by
+# the mobile apps and the Stripe webhook). Filled in at start-up; only ${APP_DOMAIN} and
+# ${API_DOMAIN} are replaced, nginx's own $variables are left as they are.
+
+upstream backend_api {
+    server api:8000;
+    keepalive 32;
+}
+
+# Inside the container nginx listens on IPv4 only (Docker's network has no IPv6); Docker still
+# accepts visitors on the server's IPv4 and IPv6 addresses and passes them in.
+
+# Plain HTTP: Let's Encrypt checks, everything else redirects to HTTPS.
+server {
+    listen 80;
+    server_name ${APP_DOMAIN} ${API_DOMAIN};
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    # The container's own health check (it can't use HTTPS before the real certificate is in).
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok";
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+# The web app.
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${APP_DOMAIN};
+
+    ssl_certificate /etc/letsencrypt/live/jisr/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/jisr/privkey.pem;
+
+    root /usr/share/nginx/html;
+    index index.html;
+    # Textbook PDFs and content archives are uploaded through /api (up to FAHIM_CONTENT_UPLOAD_MAX_MB).
+    client_max_body_size 1100m;
+
+    # Same-origin API (the app itself calls ${API_DOMAIN}; this keeps older links working).
+    location /api/ {
+        limit_req zone=jisr_edge_limit burst=30 nodelay;
+        proxy_pass http://backend_api;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 10s;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+    }
+
+    location ~* \.apk$ {
+        include /etc/nginx/security_headers.conf;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header Content-Disposition 'attachment; filename="jisr-arabic-app.apk"';
+        default_type application/vnd.android.package-archive;
+        try_files $uri /jisr-arabic-app.apk =404;
+    }
+
+    location = /apk {
+        alias /usr/share/nginx/html/jisr-arabic-app.apk;
+        default_type application/vnd.android.package-archive;
+        include /etc/nginx/security_headers.conf;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header Content-Disposition 'attachment; filename="jisr-arabic-app.apk"';
+    }
+
+    location = /download/apk {
+        alias /usr/share/nginx/html/jisr-arabic-app.apk;
+        default_type application/vnd.android.package-archive;
+        include /etc/nginx/security_headers.conf;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header Content-Disposition 'attachment; filename="jisr-arabic-app.apk"';
+    }
+
+    # Hashed build assets never change.
+    location /assets/ {
+        expires 1y;
+        include /etc/nginx/security_headers.conf;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+    }
+
+    # The single-page app: every other path is index.html.
+    location / {
+        try_files $uri $uri/ /index.html;
+        include /etc/nginx/security_headers.conf;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header Cache-Control "no-cache";
+    }
+}
+
+# The API.
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${API_DOMAIN};
+
+    ssl_certificate /etc/letsencrypt/live/jisr/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/jisr/privkey.pem;
+
+    client_max_body_size 1100m;
+    # (The API sets its own Strict-Transport-Security header.)
+
+    location / {
+        limit_req zone=jisr_edge_limit burst=30 nodelay;
+        proxy_pass http://backend_api;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 10s;
+        # AI answers, lesson drafting and large uploads can take minutes.
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+        proxy_request_buffering off;
+    }
+}

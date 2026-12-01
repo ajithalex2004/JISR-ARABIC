@@ -244,6 +244,13 @@ export function App() {
     setAuthModalMode('signup_email');
     setIsAuthOpen(true);
   };
+  /** The visitor's free chapter (their class, Term 1, Chapter 1) in Read & Decode Lessons. */
+  const openFreeChapterInReader = async () => {
+    const pages = await api.getReaderFreePages(`moe_gr${guestGrade}_vol1_2023`).catch(() => [] as number[]);
+    // The reader goes to the free chapter by itself if this page turns out to be locked.
+    setReaderInitialPage(pages[0] || 0);
+    setCurrentView('reader');
+  };
   const selectView = (view: string) => {
     if (isGuest && view !== 'lesson' && view !== 'foundation' && !GUEST_SECTIONS.includes(view)) return promptSignup();
     setCurrentView(view);
@@ -525,7 +532,7 @@ export function App() {
               <p className="text-sm text-emerald-950">
                 <span className="font-black">Class {guestGrade}: Chapter 1 is free.</span> Read it with audio, word meanings and exercises.
               </p>
-              <button type="button" onClick={() => handleSelectLesson(guestLessonId)}
+              <button type="button" onClick={openFreeChapterInReader}
                 className="px-4 py-2 text-sm font-bold bg-emerald-900 text-white">
                 Open the free chapter →
               </button>

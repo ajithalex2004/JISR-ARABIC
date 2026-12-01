@@ -216,6 +216,63 @@ class CheckoutAndSubscriptionsTest(unittest.TestCase):
             txn = db.query(PaymentTransaction).filter_by(provider_event_id="in_aed_1").one()
             self.assertEqual((txn.currency, float(txn.paid_amount), float(txn.amount_usd)), ("AED", 94.0, 25.6))
 
+    # --- upgrade report ---------------------------------------------------------------------
+
+    def _event(self, event, source, headers=None):
+        return self.client.post("/api/payments/upgrade-event", json={"event": event, "source": source}, headers=headers or {})
+
+    def _report(self, days=30):
+        return self.client.get("/api/admin/upgrade-report", params={"days": days},
+                               headers=self._headers(email="admin@test.local"))
+
+    def test_upgrade_report_follows_a_prompt_to_its_payment(self):
+        # Seen by a visitor and a parent, clicked once, then paid in AED from that prompt.
+        self.assertEqual(self._event("shown", "chapter_card").status_code, 200)
+        self.assertEqual(self._event("shown", "chapter_card", self._headers(2)).status_code, 200)
+        self.assertEqual(self._event("clicked", "chapter_card", self._headers(2)).status_code, 200)
+        self.assertEqual(self._checkout(2, terms=[1], currency="AED", source="chapter_card").status_code, 200)
+        # Another prompt, paid in USD.
+        self._event("clicked", "ask_fahim_button", self._headers(3))
+        self._checkout(3, plan="annual", source="ask_fahim_button")
+        # A payment with no prompt.
+        self._checkout(4, terms=[1])
+        report = self._report().json()
+        rows = {r["source"]: r for r in report["sources"]}
+        chapter = rows["chapter_card"]
+        self.assertEqual((chapter["shown"], chapter["clicked"], chapter["checkout_started"], chapter["payments"]), (2, 1, 1, 1))
+        self.assertEqual((chapter["revenue"], chapter["click_rate_pct"], chapter["payment_rate_pct"]), ({"AED": 37.0}, 50.0, 100.0))
+        self.assertEqual(chapter["label"], "Locked chapter (card)")
+        self.assertEqual(rows["ask_fahim_button"]["revenue"], {"USD": 25.5})
+        self.assertEqual(report["unattributed"]["payments"], 1)
+        self.assertEqual(report["totals"]["payments"], 2)
+
+    def test_upgrade_report_counts_a_subscription_once(self):
+        self._checkout(5, plan="annual", auto_renew=True, source="foundation_card")
+        with self.session() as db:
+            subscriptions.renew_due_simulated(db, now=datetime.datetime.utcnow() + datetime.timedelta(days=370))
+            self.assertEqual(db.query(PaymentTransaction).filter_by(child_id="child_5").count(), 2)
+        row = {r["source"]: r for r in self._report().json()["sources"]}["foundation_card"]
+        self.assertEqual((row["checkout_started"], row["payments"]), (1, 1))   # the renewal isn't the prompt's
+
+    def test_stripe_payment_keeps_its_upgrade_source(self):
+        session = self._stripe_checkout(plan="term", terms=[1], source="term_card")
+        self.assertEqual(session["metadata[source]"], "term_card")
+        meta = {"flow": "checkout_v2", "child_id": "child_8", "parent_id": "parent_8", "grade": "5", "terms": "1",
+                "plan": "term", "promo_code": "", "currency": "USD", "source": "term_card"}
+        paid = {"id": "cs_src", "mode": "payment", "payment_status": "paid", "currency": "usd", "amount_total": 1000, "metadata": meta}
+        self.assertEqual(self._webhook("checkout.session.completed", paid, "evt_src").status_code, 200)
+        with self.session() as db:
+            self.assertEqual(db.query(PaymentTransaction).filter_by(provider_event_id="cs_src").one().upgrade_source, "term_card")
+
+    def test_upgrade_events_are_validated_and_the_report_is_admin_only(self):
+        self.assertEqual(self._event("bought", "chapter_card").status_code, 400)
+        self.assertEqual(self._event("shown", "Robert'); DROP TABLE--").status_code, 400)
+        self.assertEqual(self.client.get("/api/admin/upgrade-report", headers=self._headers(1)).status_code, 403)
+        # A made-up source on a checkout is ignored, not stored.
+        self._checkout(6, terms=[1], source="<script>")
+        with self.session() as db:
+            self.assertIsNone(db.query(PaymentTransaction).filter_by(child_id="child_6").one().upgrade_source)
+
     # --- auto-renewing subscriptions (simulated) -------------------------------------------
 
     def test_annual_auto_renew_charges_again_and_unlocks_the_new_grade(self):

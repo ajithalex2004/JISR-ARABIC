@@ -72,14 +72,18 @@ async def distributed_rate_limit(request: Request, call_next):
     is_word_gloss = path in ("/api/curriculum/word-gloss", "/api/curriculum/word-glosses", "/api/curriculum/root-family",
                              "/api/curriculum/alignments") \
         or path.startswith("/api/curriculum/page-alignments/")
+    # Upgrade prompts shown/clicked and certificate checks: public, so capped per IP.
+    is_tracking = path == "/api/payments/upgrade-event" or path.startswith("/api/modules/foundation/certificates/verify/")
 
-    if is_auth_checkout or is_heavy_ai_audio or is_word_gloss:
+    if is_auth_checkout or is_heavy_ai_audio or is_word_gloss or is_tracking:
         client_ip = _extract_real_client_ip(request)
 
         if is_auth_checkout:
             limit = 10 if path.endswith(("/login", "/student-pin-login")) else 5
         elif is_word_gloss:
             limit = 120
+        elif is_tracking:
+            limit = 60
         else:
             limit = 30  # Max 30 requests/minute for heavy AI & TTS endpoints per IP
 

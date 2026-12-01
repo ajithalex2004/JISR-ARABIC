@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowRight, Blocks, CheckCircle2 } from 'lucide-react';
 import { api } from '../../services/api';
 import { tone } from '../common/cardTones';
+import { CertificatesPanel } from '../certificate/CertificatesPanel';
 
 type CourseLesson = { id: string; title_en: string; title_ar: string };
 type CourseStage = { id: string; title_en: string; title_ar: string; lessons: CourseLesson[] };
@@ -101,6 +102,8 @@ export const FoundationProgressCard: React.FC<Props> = ({ childId, childName, on
           );
         })}
       </div>
+
+      <CertificatesPanel childId={childId} refreshKey={doneCount} />
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
         <div>

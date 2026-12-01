@@ -6,7 +6,8 @@ export const PRICES: Record<PayCurrency, { term: number; annual: number; annualL
   USD: { term: 10, annual: 25.5, annualList: 30 },
   AED: { term: 37, annual: 94, annualList: 111 },
 };
-export const CURRENCIES: PayCurrency[] = ['USD', 'AED'];
+// AED first: most JISR families are in the UAE.
+export const CURRENCIES: PayCurrency[] = ['AED', 'USD'];
 
 // Kept for existing callers (USD).
 export const TERM_USD = PRICES.USD.term;
@@ -18,15 +19,15 @@ export const AED_PER_USD = 3.6725;
 export const money = (n: number, currency: PayCurrency = 'USD') => `${currency} ${n.toFixed(2)}`;
 export const usd = (n: number) => money(n, 'USD');
 export const aed = (n: number) => `AED ${(n * AED_PER_USD).toFixed(2)}`;
-/** "USD 10 / AED 37": short labels for prices in both currencies. */
+/** "AED 37 / USD 10": short labels for prices in both currencies. */
 const short = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
 export const both = (pick: (p: { term: number; annual: number; annualList: number }) => number) =>
-  `USD ${short(pick(PRICES.USD))} / AED ${short(pick(PRICES.AED))}`;
+  `AED ${short(pick(PRICES.AED))} / USD ${short(pick(PRICES.USD))}`;
 
-// The parent's last choice of currency on this device (they can switch any time).
+// The parent's last choice of currency on this device (they can switch any time); AED until they choose.
 const KEY = 'jisr_pay_currency';
 export function savedCurrency(): PayCurrency {
-  try { return localStorage.getItem(KEY) === 'AED' ? 'AED' : 'USD'; } catch { return 'USD'; }
+  try { return localStorage.getItem(KEY) === 'USD' ? 'USD' : 'AED'; } catch { return 'AED'; }
 }
 export function saveCurrency(c: PayCurrency) {
   try { localStorage.setItem(KEY, c); } catch { /* private mode */ }

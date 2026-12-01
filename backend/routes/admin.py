@@ -531,6 +531,14 @@ def _ai_models() -> dict:
     return {"assistant": GEMINI_MODEL, "drafting": os.getenv("FAHIM_DRAFT_MODEL") or GEMINI_MODEL}
 
 
+@router.get('/upgrade-report')
+def upgrade_report(days: int = 30, db: Session = Depends(get_db), actor: Principal = Depends(get_current_user)):
+    """Which upgrade prompts are shown, clicked and lead to payments (last `days` days)."""
+    require_roles(actor, ('admin',))
+    from backend.modules.billing import upgrade_tracking
+    return upgrade_tracking.report(db, days=max(1, min(int(days), 365)))
+
+
 @router.get('/system-health')
 def system_health(actor: Principal = Depends(get_current_user)):
     require_roles(actor, ('admin',))

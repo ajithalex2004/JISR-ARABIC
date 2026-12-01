@@ -6,6 +6,7 @@ import { ArabicWordSpans } from '../audio/ArabicWordSpans';
 import { ChildProfile } from '../../types';
 import { tone } from '../common/cardTones';
 import { UpgradeCard } from '../payment/UpgradeCard';
+import { CertificatesPanel } from '../certificate/CertificatesPanel';
 import { WordSplitter } from './WordSplitter';
 import { LetterGamesRound, gameWords } from './LetterGames';
 
@@ -773,6 +774,18 @@ export const FoundationViewer: React.FC<FoundationViewerProps> = ({ activeChild,
           {!next && stage.lessons.every((l) => done.includes(l.id)) && (
             <UpgradeCard reason="foundation" grade={grade} />
           )}
+
+          {/* Finishing Stage A or the whole course earns a certificate (kept on the learner's account). */}
+          {!next && stage.lessons.every((l) => done.includes(l.id)) && (progressChildId ? (
+            <section className="border-2 border-amber-500 bg-amber-50 p-4 space-y-2">
+              <h3 className="text-sm font-black text-amber-900">🎓 Certificate earned: print it or share it with family</h3>
+              <CertificatesPanel childId={progressChildId} refreshKey={`${doneTotal}-${saveState}`} earnedOnly />
+            </section>
+          ) : !signedIn && stage.id === 'A' && (
+            <p className="border-2 border-amber-500 bg-amber-50 p-4 text-sm text-amber-900 font-bold">
+              🎓 Create a JISR account to save this progress and get your Stage A certificate.
+            </p>
+          ))}
 
           <div className="flex justify-end">
             {next ? (

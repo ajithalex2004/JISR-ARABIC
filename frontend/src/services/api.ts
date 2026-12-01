@@ -8,6 +8,8 @@ export type CheckoutBody = {
   child_id: string; plan: 'term' | 'annual'; terms?: number[]; promo_code?: string; auto_renew?: boolean;
   /** USD or AED: the parent's choice. */
   currency?: 'USD' | 'AED';
+  /** The upgrade prompt that led here (upgrade report). */
+  source?: string;
 };
 
 export const API_BASE = ((import.meta as any).env?.VITE_API_URL ?? '');
@@ -200,6 +202,12 @@ export const api = {
     const res = await authenticatedFetch(`${API_BASE}/api/admin/export/${kind}?${params.toString()}`);
     if (!res.ok) throw new Error(await parseErrorDetail(res, 'Could not export'));
     return res.json() as Promise<{ title: string; columns: string[]; rows: (string | number | null)[][] }>;
+  },
+  /** Which upgrade prompts are shown, clicked and lead to payments. */
+  async adminUpgradeReport(days = 30) {
+    const res = await authenticatedFetch(`${API_BASE}/api/admin/upgrade-report?days=${days}`);
+    if (!res.ok) throw new Error(await parseErrorDetail(res, 'Could not load the upgrade report'));
+    return res.json();
   },
   async adminSystemHealth() {
     const res = await authenticatedFetch(`${API_BASE}/api/admin/system-health`);
@@ -1056,6 +1064,12 @@ export const api = {
   /** The Foundation lessons a learner has finished (kept on the account). */
   async getFoundationProgress(childId: string) {
     const res = await authenticatedFetch(`${API_BASE}/api/modules/foundation/progress?child_id=${encodeURIComponent(childId)}`);
+    return jsonOrThrow(res);
+  },
+
+  /** The learner's Foundation certificates (earned, and progress towards the others). */
+  async getFoundationCertificates(childId: string) {
+    const res = await authenticatedFetch(`${API_BASE}/api/modules/foundation/certificates?child_id=${encodeURIComponent(childId)}`);
     return jsonOrThrow(res);
   },
 

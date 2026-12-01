@@ -111,6 +111,19 @@ class CheckoutStartRequest(BaseModel):
     promo_code: Optional[str] = None
     auto_renew: bool = False
     currency: str = "USD"               # USD or AED: the parent's choice
+    source: Optional[str] = None        # the upgrade prompt that led here (upgrade report)
+
+
+class UpgradeEventRequest(BaseModel):
+    event: str                          # shown | clicked
+    source: str                         # e.g. chapter_card
+
+
+@router.post('/upgrade-event')
+def upgrade_event(req: UpgradeEventRequest, db: Session=Depends(get_db), actor: Optional[Principal]=Depends(get_optional_user)):
+    """An upgrade prompt was shown or clicked (visitors too): the upgrade report. Rate-limited in main.py."""
+    from backend.modules.billing import upgrade_tracking
+    return upgrade_tracking.record_from_browser(db, event=req.event, source=req.source, actor=actor)
 
 
 @router.get('/prices')
@@ -135,7 +148,7 @@ def start_checkout(req: CheckoutStartRequest, db: Session=Depends(get_db), actor
     parent = db.get(User, actor.id)
     result = subscriptions.start_checkout(child_id=req.child_id, grade=req.grade, plan=req.plan, terms=req.terms,
                                           term=req.term, promo_code=req.promo_code or "", auto_renew=req.auto_renew,
-                                          parent=parent, db=db, currency=req.currency)
+                                          parent=parent, db=db, currency=req.currency, source=req.source)
     audit_event("payment.checkout_started", user_id=getattr(actor, "id", None), child_id=req.child_id, status=result.get("provider"))
     return result
 

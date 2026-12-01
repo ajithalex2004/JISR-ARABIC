@@ -5,10 +5,16 @@ import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 const App = lazy(() => import('../App'));
 const Landing = lazy(() => import('../components/landing/Landing'));
 const LegalPage = lazy(() => import('../components/legal/LegalPage'));
+const CertificatePage = lazy(() => import('../components/certificate/CertificatePage'));
 
 // Public pages the app stores link to (privacy policy, account deletion). Kept out of the app chunk.
 const LEGAL_PATHS: Record<string, 'privacy' | 'delete-account'> = { '/privacy': 'privacy', '/delete-account': 'delete-account' };
 const legalKind = () => LEGAL_PATHS[window.location.pathname.replace(/\/+$/, '')];
+// A shared certificate: /certificate/JISR-XXXX-XXXX
+const certificateCode = () => {
+  const m = window.location.pathname.match(/^\/certificate\/([A-Za-z0-9-]{4,20})\/?$/);
+  return m ? m[1].toUpperCase() : null;
+};
 
 export type EnterIntent = 'signup' | 'login' | 'explore';
 export type EnterApp = (intent: EnterIntent, where?: { grade?: number; view?: string }) => void;
@@ -76,6 +82,8 @@ export function Root() {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
+  const certificate = certificateCode();
+  if (certificate) return <Suspense fallback={<Loading />}><CertificatePage code={certificate} /></Suspense>;
   const legal = legalKind();
   if (legal) return <Suspense fallback={<Loading />}><LegalPage kind={legal} /></Suspense>;
   return <Suspense fallback={<Loading />}>{landing ? <Landing onEnter={enterApp} /> : <App />}</Suspense>;

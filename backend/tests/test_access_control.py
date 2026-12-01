@@ -207,6 +207,8 @@ class TestAccessControl(unittest.TestCase):
             "/api/payments/webhook", "/api/payments/provider-webhook",
             # Public on purpose: guests use them on the welcome page and the free chapter.
             "/api/payments/prices", "/api/modules/mindmaps",
+            "/api/payments/upgrade-event",  # upgrade prompts shown/clicked, visitors included; rate-limited
+            "/api/modules/foundation/certificates/verify/{code}",  # a shared certificate: first name only; rate-limited
             "/api/modules/foundation",  # Foundation in Basic Arabic: Stage A for everyone, the rest with a paid plan
             "/api/audio/recordings/{recording_id}",  # native-speaker clips, played like the rest of the audio
             "/api/curriculum/textbook-info/{edition_id}",

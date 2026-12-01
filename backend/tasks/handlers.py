@@ -3,6 +3,7 @@ Asynchronous background task handlers.
 Executes long-running TTS generation, bulk student enrollments, progress reports,
 and OCR textbook ingestion decoupled from the main HTTP request loop.
 """
+import datetime
 import os
 import json
 import logging
@@ -320,25 +321,41 @@ def handle_process_textbook_ocr(params: Dict[str, Any], update_progress: Callabl
             if pdfium_doc and 0 <= zero_idx < len(pdfium_doc):
                 png_bytes = _render_page_png(pdfium_doc, zero_idx, img_path)
 
-            # 3. No usable text in the PDF itself: read it off the page image with Gemini
-            if has_usable_text(extracted_text):
+            # 3. Read the page off its image with the AI, in reading order (page_ocr.py). A PDF's
+            #    own text layer comes out in the PDF's internal order (shuffled boxes, missing
+            #    bubbles and labels, the margin copyright notice, no vowel marks), so it is only a
+            #    fallback when the AI can't read the page; the re-read job reads those pages later.
+            read_from_image = False
+            ocr_text = None
+            if png_bytes:
+                try:
+                    ocr_text = transcribe_page_image(png_bytes, page_label=f"{book_edition_id} p{p_num}")
+                except AIUnavailable as exc:
+                    if not has_usable_text(extracted_text):
+                        # Don't mark this and every later page as failed: stop here, keep what was
+                        # read, and let a re-upload of the same PDF continue from this page.
+                        paused = {"page": p_num, "reason": str(exc)}
+                        break
+            if ocr_text and has_usable_text(ocr_text):
+                extracted_text = ocr_text
+                review_status = "ai_ocr"
+                confidence = 0.85
+                read_from_image = True
+            elif has_usable_text(extracted_text):
                 review_status = "automatic_extracted"
                 confidence = 0.95
+            elif ocr_text:
+                extracted_text = ocr_text
+                review_status = "ai_ocr"
+                confidence = 0.85
+                read_from_image = True
             else:
-                try:
-                    ocr_text = transcribe_page_image(png_bytes, page_label=f"{book_edition_id} p{p_num}") if png_bytes else None
-                except AIUnavailable as exc:
-                    # Don't mark this and every later page as failed: stop here, keep what was read,
-                    # and let a re-upload of the same PDF continue from this page.
-                    paused = {"page": p_num, "reason": str(exc)}
-                    break
-                if ocr_text:
-                    extracted_text = ocr_text
-                    review_status = "ai_ocr"
-                    confidence = 0.85
-                else:
-                    review_status = "extraction_failed"
-                    confidence = 0.0
+                review_status = "extraction_failed"
+                confidence = 0.0
+            now = datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
+            reread = {"reread_at": now if read_from_image else None,
+                      "reread_status": "at_upload" if read_from_image else None,
+                      "ocr_text_original": None}
 
             # 4. Store in ScannedPage table
             existing = db.query(ScannedPage).filter(
@@ -353,7 +370,8 @@ def handle_process_textbook_ocr(params: Dict[str, Any], update_progress: Callabl
                     printed_page=p_num,
                     ocr_text_ar=extracted_text,
                     confidence=confidence,
-                    review_status=review_status
+                    review_status=review_status,
+                    **reread,
                 )
                 db.add(page_obj)
                 created_pages.append(p_num)
@@ -361,6 +379,8 @@ def handle_process_textbook_ocr(params: Dict[str, Any], update_progress: Callabl
                 existing.ocr_text_ar = extracted_text
                 existing.confidence = confidence
                 existing.review_status = review_status
+                for field, value in reread.items():
+                    setattr(existing, field, value)
 
             # Save each page as it is done, so a restart never loses finished pages.
             db.commit()

@@ -137,3 +137,51 @@ def vowel_page(page: dict, db: Optional[Session], *, ask_ai: bool = True) -> dic
     vowelled = [("\n".join(found.get(line, line) for line in p.split("\n")) if isinstance(p, str) else p)
                 for p in paragraphs]
     return {**page, "paragraphs": vowelled}
+
+
+# --- Preparing every book in advance --------------------------------------------------------
+# The scheduler calls backfill() every few minutes: it vowels the next few scanned pages of every
+# book (all classes, terms and chapters), so pages are ready before anyone opens them. When every
+# page has been done it rests for a day, then goes round again for newly added or failed pages.
+
+_CURSOR_KEY = "page_vowels:cursor"
+_DONE_KEY = "page_vowels:done"
+
+
+def page_lines(raw_text: str, printed_page: int) -> List[str]:
+    """The Arabic lines of a scanned page exactly as the reader shows them."""
+    from backend.modules.curriculum.authoring import _clean_ocr_paragraphs, layout_arabic
+    lines: List[str] = []
+    for paragraph in _clean_ocr_paragraphs(raw_text, printed_page):
+        if isinstance(paragraph, str):
+            lines.extend(layout_arabic(paragraph).split("\n"))
+    return lines
+
+
+def backfill_due() -> bool:
+    from backend.redis_client import cache_get
+    return not cache_get(_DONE_KEY)
+
+
+def backfill(db: Session, *, max_pages: int = 20, budget_s: float = 240.0) -> dict:
+    from backend.models import ScannedPage
+    from backend.redis_client import cache_get, cache_set
+    started = time.monotonic()
+    cursor = int(cache_get(_CURSOR_KEY) or 0)
+    rows = (db.query(ScannedPage.id, ScannedPage.ocr_text_ar, ScannedPage.printed_page, ScannedPage.pdf_page)
+            .filter(ScannedPage.id > cursor).order_by(ScannedPage.id).limit(max_pages).all())
+    pages = vowelled = 0
+    for row_id, text, printed, pdf_page in rows:
+        if time.monotonic() - started > budget_s:
+            break
+        try:
+            vowelled += len(vowel_lines(db, page_lines(text or "", printed or pdf_page)))
+        except Exception as exc:
+            logger.warning("page vowels: page %s failed: %s", row_id, exc)
+        cursor = row_id
+        pages += 1
+    if not rows:
+        cursor = 0
+        cache_set(_DONE_KEY, True, ttl_seconds=24 * 3600)
+    cache_set(_CURSOR_KEY, cursor, ttl_seconds=30 * 24 * 3600)
+    return {"pages": pages, "lines_vowelled": vowelled, "cursor": cursor, "finished_round": not rows}

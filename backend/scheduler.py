@@ -111,6 +111,22 @@ def run_scheduled_gemini_probe():
     return result
 
 
+def run_page_vowels():
+    from backend.ai import gateway
+    from backend.database import SessionLocal
+    from backend.modules.curriculum import vowels
+    if not vowels.backfill_due() or not gateway.available():
+        return None
+    db = SessionLocal()
+    try:
+        result = vowels.backfill(db)
+    finally:
+        db.close()
+    if result["pages"] or result["finished_round"]:
+        logger.info("Page vowels: %s", result)
+    return result
+
+
 def tick(now=None):
     now = now or datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
     if _claim("gemini_probe", GEMINI_PROBE_EVERY_SECONDS - 30):
@@ -124,6 +140,12 @@ def tick(now=None):
             run_demo_cleanup()
         except Exception as exc:
             logger.warning("Demo cleanup job failed: %s", exc)
+    # Vowel marks for scanned book pages, a few pages at a time (all classes, terms and chapters).
+    if _claim("page_vowels", TICK_SECONDS - 30):
+        try:
+            run_page_vowels()
+        except Exception as exc:
+            logger.warning("Page vowels job failed: %s", exc)
     # Once a day (the lock outlives the day, so a restart doesn't repeat it).
     if ai_feature_check_due(now) and _claim(f"ai_feature_check:{now.date().isoformat()}", 26 * 3600):
         try:

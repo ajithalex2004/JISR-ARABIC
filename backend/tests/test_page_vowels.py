@@ -80,5 +80,28 @@ class VowelTests(unittest.TestCase):
             self.assertEqual(vowels.vowel_page(page, self.db), page)
 
 
+class BackfillTests(VowelTests):
+    def test_every_scanned_page_is_prepared_then_the_job_rests(self):
+        from backend.models import ScannedPage
+        from backend.redis_client import cache_clear
+        cache_clear()
+        for page in (8, 9, 10):
+            self.db.add(ScannedPage(book_edition_id="moe_gr3_vol2_2023", pdf_page=page, printed_page=page - 1,
+                                    ocr_text_ar=PLAIN if page != 9 else "كُرَةٌ"))
+        self.db.commit()
+        calls, gen, avail = self.ai(lambda lines: [GOOD if l == PLAIN else l for l in lines])
+        with gen, avail:
+            first = vowels.backfill(self.db, max_pages=2)
+            second = vowels.backfill(self.db, max_pages=2)
+            self.assertTrue(vowels.backfill_due())
+            last = vowels.backfill(self.db, max_pages=2)
+        self.assertEqual((first["pages"], second["pages"], last["pages"]), (2, 1, 0))
+        self.assertTrue(last["finished_round"])
+        self.assertFalse(vowels.backfill_due())   # rests for a day
+        self.assertEqual(self.db.query(VowelledLine).count(), 1)  # the same line on two pages: one AI answer
+        self.assertEqual(len(calls), 1)
+        cache_clear()
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -61,6 +61,25 @@ class TestTextbookOcr(unittest.TestCase):
         self.assertTrue((edition_dir / "page_2.png").is_file())
         self.assertFalse((self.content / "pdf_pages_sample" / "page_1.png").exists())
 
+    def test_a_pdf_text_layer_is_only_a_fallback(self):
+        layer = "لوزارة التربية والتعليم لا يسمح بإعادة نشر هذا الكتاب أكتب عمري"
+        reading = "قَامُوسِي الْمُصَوَّرُ: أَكْتُبُ، عُمْرِي، أَوَّلُ يَوْمٍ"
+        with patch("pypdf.PageObject.extract_text", return_value=layer):
+            ocr = self._run(reading)
+        self.assertEqual(ocr.call_count, 2)   # read from the image even though the PDF has text
+        with self.session() as db:
+            page = db.query(ScannedPage).filter_by(pdf_page=1).one()
+            self.assertEqual((page.ocr_text_ar, page.review_status, page.reread_status),
+                             (reading, "ai_ocr", "at_upload"))   # the re-read job skips it
+            db.query(ScannedPage).delete()
+            db.commit()
+        # The AI can't read the page: the text layer is kept and the re-read job reads it later.
+        with patch("pypdf.PageObject.extract_text", return_value=layer):
+            self._run(None)
+        with self.session() as db:
+            page = db.query(ScannedPage).filter_by(pdf_page=1).one()
+            self.assertEqual((page.ocr_text_ar, page.review_status, page.reread_at), (layer, "automatic_extracted", None))
+
     def test_pages_marked_failed_when_ocr_unavailable(self):
         self._run(None)
         with self.session() as db:

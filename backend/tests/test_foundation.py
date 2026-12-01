@@ -1,4 +1,4 @@
-"""Foundation in Basic Arabic: structure, answer keys and tashkeel of the course content."""
+"""Foundation to Basic Arabic: structure, answer keys and tashkeel of the course content."""
 import re
 import unittest
 

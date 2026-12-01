@@ -48,13 +48,13 @@ const COPY: Record<UpgradeReason, { title: (r: UpgradeRequest) => string; lead: 
     benefits: ['Unlimited questions to Fahim, the AI mentor', 'Step-by-step explanations of grammar rules', 'Plus every chapter, booklet and exam of the term'],
   },
   foundation: {
-    title: () => 'Unlock Stages B to E of Foundation in Basic Arabic',
+    title: () => 'Unlock Stages B to E of Foundation to Basic Arabic',
     lead: () => 'Great work finishing Stage A! A plan opens the other four stages and the whole CBSE curriculum.',
     benefits: ['Stages B to E: reading rules, first grammar, writing and everyday Arabic', 'Every textbook chapter, booklets and CBSE exam practice', 'Ask Fahim to explain any rule'],
   },
   foundation_stage: {
     title: (r) => `Unlock Stage ${r.stage ?? ''}${r.stageTitle ? `: ${r.stageTitle}` : ''}`,
-    lead: () => 'Stage A of Foundation in Basic Arabic is free. A plan opens Stages B to E and the whole CBSE curriculum.',
+    lead: () => 'Stage A of Foundation to Basic Arabic is free. A plan opens Stages B to E and the whole CBSE curriculum.',
     benefits: ['Stages B to E: reading rules, first grammar, writing and everyday Arabic', 'Practice, quizzes and explanations for parents in every lesson', 'Every textbook chapter, booklets, CBSE exam practice and Ask Fahim'],
   },
 };

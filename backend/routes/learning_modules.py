@@ -54,7 +54,7 @@ def list_capsules(
 
 @router.get('/foundation')
 def foundation_course(db: Session = Depends(get_db), actor: Optional[Principal] = Depends(get_optional_user)):
-    """Foundation in Basic Arabic: stages A-E. Stage A is free for everyone (signed-out visitors too);
+    """Foundation to Basic Arabic: stages A-E. Stage A is free for everyone (signed-out visitors too);
     the other stages' lessons come with a paid plan, and are listed by title only without one."""
     from backend.foundation_data import foundation_course as course
     from backend.modules.curriculum.entitlements import has_paid_plan

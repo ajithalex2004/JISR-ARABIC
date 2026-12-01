@@ -96,7 +96,9 @@ export function App() {
     const params = new URLSearchParams(window.location.search);
     const viewParam = params.get('view')?.toLowerCase();
     if (viewParam === 'admin' || viewParam === 'admin-upload' || viewParam === 'upload-pdf') return 'admin';
-    return hash || viewParam || 'catalogue';
+    // Opening the app starts in Foundation to Basic Arabic, unless a link names another page.
+    // A class link from the website (?grade=N) still opens that class's free chapter.
+    return hash || viewParam || (params.get('grade') ? 'catalogue' : 'foundation');
   });
   // Empty until the student opens a lesson; Ask Fahim then answers for their grade.
   const [selectedLessonId, setSelectedLessonId] = useState<string>('');
@@ -229,7 +231,7 @@ export function App() {
     return () => { alive = false; };
   }, [isGuest, guestGrade]);
   useEffect(() => {
-    // Guests stay on their free chapter, except in Foundation in Basic Arabic (Stage A is free for everyone)
+    // Guests stay on their free chapter, except in Foundation to Basic Arabic (Stage A is free for everyone)
     // and the sections that open the free chapter too (Read & Decode, Mindmaps, Smart Study Booklets).
     if (isGuest && guestLessonId && currentView !== 'foundation' && !GUEST_SECTIONS.includes(currentView)
         && (currentView !== 'lesson' || selectedLessonId !== guestLessonId)) {
@@ -269,6 +271,8 @@ export function App() {
   const handleAuthSuccess = (auth: AuthResponse, _isNewSignup?: boolean) => {
     authFromLanding.current = false;
     setUser(auth.user);
+    // After signing in, the app opens in Foundation to Basic Arabic.
+    if (auth.user.role !== 'admin' || currentView !== 'admin') setCurrentView('foundation');
     const chosenChild = auth.active_child || (auth.user.children && auth.user.children.length > 0 ? auth.user.children[0] : null);
     if (chosenChild) {
       setActiveChild(chosenChild);

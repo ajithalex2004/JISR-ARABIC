@@ -25,7 +25,7 @@ const COLOURS = ['#1d4ed8', '#b45309', '#047857', '#be123c', '#6d28d9', '#0e7490
 type Load<T> = { state: 'loading' } | { state: 'ok'; data: T } | { state: 'error' };
 
 /**
- * The welcome page phone for "Basics": a tour of Stage A of Foundation in Basic Arabic (free for
+ * The welcome page phone for "Basics": a tour of Stage A of Foundation to Basic Arabic (free for
  * everyone), from the real course: its lessons, the letters, a word split into its letters, a quiz.
  */
 export function FoundationPhone({ onStart }: { onStart: () => void }) {
@@ -57,7 +57,7 @@ export function FoundationPhone({ onStart }: { onStart: () => void }) {
 
   return (
     <div className="jp">
-      <div className="jp-phone" role="region" aria-label="The JISR app: Stage A of Foundation in Basic Arabic">
+      <div className="jp-phone" role="region" aria-label="The JISR app: Stage A of Foundation to Basic Arabic">
         <div className="jp-screen">
           <div className="jp-status" aria-hidden="true"><span>9:41</span><span className="jp-island" /><span className="jp-bars"><i /><i /><i /><i /></span></div>
           <div className="jp-head">

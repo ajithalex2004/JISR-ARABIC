@@ -34,7 +34,7 @@ import { api, API_BASE } from './services/api';
 import { goToWelcome } from './entry/Root';
 
 // Sections a signed-out visitor can open: each shows their class's free Chapter 1 (the rest asks them to sign up).
-const GUEST_SECTIONS = ['reader', 'mindmaps', 'malazim'];
+const GUEST_SECTIONS = ['catalogue', 'reader', 'mindmaps', 'malazim'];
 
 export function App() {
   const [accessNotice, setAccessNotice] = useState('');
@@ -244,12 +244,14 @@ export function App() {
     setAuthModalMode('signup_email');
     setIsAuthOpen(true);
   };
+  /** The visitor's free chapter (their class, Term 1, Chapter 1) in Read & Decode Lessons. */
+  const openFreeChapterInReader = async () => {
+    const pages = await api.getReaderFreePages(`moe_gr${guestGrade}_vol1_2023`).catch(() => [] as number[]);
+    // The reader goes to the free chapter by itself if this page turns out to be locked.
+    setReaderInitialPage(pages[0] || 0);
+    setCurrentView('reader');
+  };
   const selectView = (view: string) => {
-    // A visitor's My Chapter Journey is their class's free chapter.
-    if (isGuest && view === 'catalogue' && guestLessonId) {
-      setSelectedLessonId(guestLessonId);
-      return setCurrentView('lesson');
-    }
     if (isGuest && view !== 'lesson' && view !== 'foundation' && !GUEST_SECTIONS.includes(view)) return promptSignup();
     setCurrentView(view);
   };
@@ -461,16 +463,20 @@ export function App() {
         {isGuest && currentView !== 'lesson' && currentView !== 'foundation' && !GUEST_SECTIONS.includes(currentView) && (
           <div role="status" className="m-8 text-center text-slate-600">Opening your free chapter…</div>
         )}
-        {currentView === 'catalogue' && !isGuest && (
+        {currentView === 'catalogue' && (
           <CatalogueView
             user={user}
             activeChild={activeChild}
-            initialGrade={appGrade}
+            initialGrade={isGuest ? guestGrade : appGrade}
             onSelectGrade={setAppGrade}
             onChildUpdated={handleChildUpdated}
-            onSelectLesson={handleSelectLesson}
-            onOpenPaywall={(g, t, chapter, source) => handleOpenPaywall(g, t, chapter, 'content', source)}
-            onOpenOnboarding={() => setIsOnboardingOpen(true)}
+            // A visitor opens their class's free chapter; every other chapter asks them to sign up.
+            onSelectLesson={(lessonId) => (isGuest && lessonId !== guestLessonId ? promptSignup() : handleSelectLesson(lessonId))}
+            onOpenPaywall={(g, t, chapter, source) => {
+              if (isGuest) { trackClicked(source || 'other'); return promptSignup(); }
+              handleOpenPaywall(g, t, chapter, 'content', source);
+            }}
+            onOpenOnboarding={() => (isGuest ? promptSignup() : setIsOnboardingOpen(true))}
             onSelectView={setCurrentView}
             onOpenAskFahim={openAskFahim}
           />
@@ -526,7 +532,7 @@ export function App() {
               <p className="text-sm text-emerald-950">
                 <span className="font-black">Class {guestGrade}: Chapter 1 is free.</span> Read it with audio, word meanings and exercises.
               </p>
-              <button type="button" onClick={() => selectView('catalogue')}
+              <button type="button" onClick={openFreeChapterInReader}
                 className="px-4 py-2 text-sm font-bold bg-emerald-900 text-white">
                 Open the free chapter →
               </button>

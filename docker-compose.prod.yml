@@ -1,198 +1,173 @@
 # ==============================================================================
-# JISR Arabic 1,000-Student Scale - Production Container Orchestration
-# Services:
-#   1. web      - Nginx Reverse Proxy, Gzip Engine, and SPA Static Host
-#   2. api      - FastAPI Production Backend API (Multi-Worker uvloop)
-#   3. worker   - Standalone Asynchronous Task Processing Daemon
-#   4. redis    - Redis 7 In-Memory Cache & Task Queue with Persistence
-#   5. postgres - Local PostgreSQL 16 Enterprise Database (Fallback / Simulation)
+# JISR Arabic - self-hosted production (one server, e.g. a UAE data centre)
+#
+#   web      nginx: HTTPS for APP_DOMAIN (the web app) and API_DOMAIN (the API)
+#   certbot  renews the Let's Encrypt certificate twice a day
+#   api      FastAPI backend (also runs the scheduler: AI checks, weekly emails)
+#   worker   background tasks (textbook reading, lesson drafting, audio)
+#   redis    cache and task queue
+#   postgres the database
+#
+# Every setting comes from .env next to this file (copy .env.selfhost.example).
+# Start: docker compose -f docker-compose.prod.yml up -d --build
+# Full guide: docs/SELFHOST_DEPLOYMENT.md
 # ==============================================================================
+
+name: jisr
+
+x-app-environment: &app-environment
+  FAHIM_ENV: production
+  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-jisr_user}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-jisr_production}
+  REDIS_URL: redis://redis:6379/0
+  FAHIM_SECRET_KEY: ${FAHIM_SECRET_KEY:?Set FAHIM_SECRET_KEY in .env (keep the value used on Railway so nobody is logged out)}
+  FAHIM_PAYMENT_WEBHOOK_SECRET: ${FAHIM_PAYMENT_WEBHOOK_SECRET:?Set FAHIM_PAYMENT_WEBHOOK_SECRET in .env (Stripe signing secret, whsec_...)}
+  FAHIM_CORS_ORIGINS: ${FAHIM_CORS_ORIGINS:-https://${APP_DOMAIN}}
+  FAHIM_APP_URL: ${FAHIM_APP_URL:-https://${APP_DOMAIN}}
+  # Textbook scans, OCR text and uploaded PDFs: kept on the "content" volume.
+  FAHIM_CONTENT_DIR: /app/content
+  FAHIM_AUDIO_CACHE_DIR: /app/tmp/audio-cache
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
 
 services:
   web:
     build:
       context: .
       dockerfile: Dockerfile.frontend
-    container_name: jisr_web
+      args:
+        NGINX_CONF: nginx/nginx.selfhost.conf
+        VITE_API_URL: https://${API_DOMAIN:?Set API_DOMAIN in .env}
     restart: unless-stopped
     ports:
-      - "${HOST_PORT:-80}:80"
+      - "80:80"
+      - "443:443"
+    environment:
+      SELFHOST_TLS: "1"
+      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN in .env}
+      API_DOMAIN: ${API_DOMAIN:?Set API_DOMAIN in .env}
+    volumes:
+      - certbot_conf:/etc/letsencrypt
+      - certbot_www:/var/www/certbot
     depends_on:
       api:
         condition: service_healthy
-    networks:
-      - jisr_net
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
+    networks: [jisr_net]
+    logging: *logging
+
+  certbot:
+    image: certbot/certbot:v2.11.0
+    restart: unless-stopped
+    entrypoint: /bin/sh -c "trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done"
+    volumes:
+      - certbot_conf:/etc/letsencrypt
+      - certbot_www:/var/www/certbot
+    networks: [jisr_net]
+    logging: *logging
 
   api:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: jisr_api
     restart: unless-stopped
     command: ["api"]
+    env_file: .env
     environment:
-      - FAHIM_ENV=production
-      - DATABASE_URL=${DATABASE_URL:-postgresql+psycopg://jisr_user:jisr_secure_password_2026@postgres:5432/jisr_production}
-      - REDIS_URL=redis://redis:6379/0
-      - FAHIM_SECRET_KEY=${FAHIM_SECRET_KEY:-jisr_production_secret_key_random_at_least_32_characters_long_2026}
-      - FAHIM_CORS_ORIGINS=${FAHIM_CORS_ORIGINS:-http://localhost,http://127.0.0.1}
-      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
-      - DB_POOL_SIZE=${DB_POOL_SIZE:-15}
-      - DB_MAX_OVERFLOW=${DB_MAX_OVERFLOW:-10}
-      - DB_POOL_TIMEOUT=${DB_POOL_TIMEOUT:-30}
-      - FASTAPI_THREAD_LIMIT=${FASTAPI_THREAD_LIMIT:-200}
-      - WEB_CONCURRENCY=${WEB_CONCURRENCY:-2}
-      - RUN_MIGRATIONS=${RUN_MIGRATIONS:-1}
-      - FAHIM_DISABLE_IN_PROCESS_WORKER=1
-      - FAHIM_AUDIO_CACHE_DIR=/app/tmp/audio-cache
-      - STORAGE_BACKEND=${STORAGE_BACKEND:-local}
-      - S3_BUCKET_NAME=${S3_BUCKET_NAME:-}
-      - S3_REGION_NAME=${S3_REGION_NAME:-me-central-1}
-      - S3_CDN_DOMAIN=${S3_CDN_DOMAIN:-}
-      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID:-}
-      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-}
-      - S3_ENDPOINT_URL=${S3_ENDPOINT_URL:-}
-      - FAHIM_PAYMENT_PROVIDER=${FAHIM_PAYMENT_PROVIDER:-stripe}
-      - FAHIM_PAYMENT_WEBHOOK_SECRET=${FAHIM_PAYMENT_WEBHOOK_SECRET:-whsec_jisr_webhook_secret_key_minimum_24_chars}
-      - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY:-}
-      - STRIPE_PUBLISHABLE_KEY=${STRIPE_PUBLISHABLE_KEY:-}
-      - FAHIM_SMTP_HOST=${FAHIM_SMTP_HOST:-}
-      - FAHIM_SMTP_PORT=${FAHIM_SMTP_PORT:-587}
-      - FAHIM_SMTP_USER=${FAHIM_SMTP_USER:-}
-      - FAHIM_SMTP_PASS=${FAHIM_SMTP_PASS:-}
-      - FAHIM_SMTP_FROM=${FAHIM_SMTP_FROM:-noreply@jisrarabic.com}
+      <<: *app-environment
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-3}
+      RUN_MIGRATIONS: "1"
+      FAHIM_DISABLE_IN_PROCESS_WORKER: "1"
     depends_on:
       redis:
         condition: service_healthy
       postgres:
         condition: service_healthy
     volumes:
+      - content:/app/content
       - audio_cache:/app/tmp/audio-cache
       - task_artifacts:/app/tmp/task-artifacts
-      - ./pdf_pages_sample:/app/pdf_pages_sample:ro
-      - ./vision-output-new:/app/vision-output-new:ro
-    networks:
-      - jisr_net
+    networks: [jisr_net]
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/api/health"]
       interval: 10s
       timeout: 5s
-      retries: 5
-      start_period: 15s
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "20m"
-        max-file: "5"
+      retries: 6
+      start_period: 60s
+    logging: *logging
 
   worker:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: jisr_worker
     restart: unless-stopped
     command: ["worker"]
+    env_file: .env
     environment:
-      - FAHIM_ENV=production
-      - DATABASE_URL=${DATABASE_URL:-postgresql+psycopg://jisr_user:jisr_secure_password_2026@postgres:5432/jisr_production}
-      - REDIS_URL=redis://redis:6379/0
-      - FAHIM_SECRET_KEY=${FAHIM_SECRET_KEY:-jisr_production_secret_key_random_at_least_32_characters_long_2026}
-      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
-      - DB_POOL_SIZE=${DB_POOL_SIZE_WORKER:-5}
-      - DB_MAX_OVERFLOW=${DB_MAX_OVERFLOW_WORKER:-5}
-      - FAHIM_AUDIO_CACHE_DIR=/app/tmp/audio-cache
-      - STORAGE_BACKEND=${STORAGE_BACKEND:-local}
-      - S3_BUCKET_NAME=${S3_BUCKET_NAME:-}
-      - S3_REGION_NAME=${S3_REGION_NAME:-me-central-1}
-      - S3_CDN_DOMAIN=${S3_CDN_DOMAIN:-}
-      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID:-}
-      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-}
-      - S3_ENDPOINT_URL=${S3_ENDPOINT_URL:-}
+      <<: *app-environment
+      DB_POOL_SIZE: ${DB_POOL_SIZE_WORKER:-5}
+      DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW_WORKER:-5}
     depends_on:
-      redis:
-        condition: service_healthy
-      postgres:
-        condition: service_healthy
       api:
         condition: service_healthy
     volumes:
+      - content:/app/content
       - audio_cache:/app/tmp/audio-cache
       - task_artifacts:/app/tmp/task-artifacts
-      - ./pdf_pages_sample:/app/pdf_pages_sample:ro
-      - ./vision-output-new:/app/vision-output-new:ro
-    networks:
-      - jisr_net
+    networks: [jisr_net]
     healthcheck:
       test: ["CMD-SHELL", "python -c 'import os; os.kill(1, 0)'"]
       interval: 15s
       timeout: 3s
       retries: 3
       start_period: 5s
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "20m"
-        max-file: "5"
+    logging: *logging
 
   redis:
     image: redis:7-alpine
-    container_name: jisr_redis
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "volatile-lru"]
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "512mb", "--maxmemory-policy", "volatile-lru"]
     volumes:
       - redis_data:/data
-    networks:
-      - jisr_net
+    networks: [jisr_net]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 5
       start_period: 3s
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
+    logging: *logging
 
   postgres:
     image: postgres:16-alpine
-    container_name: jisr_postgres
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-jisr_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-jisr_secure_password_2026}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:-jisr_production}
     volumes:
       - postgres_data:/var/lib/postgresql/data
-    networks:
-      - jisr_net
+    networks: [jisr_net]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-jisr_user} -d ${POSTGRES_DB:-jisr_production}"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 3s
       retries: 5
-      start_period: 5s
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
+      start_period: 10s
+    logging: *logging
 
+# The database, content and certificates live in these volumes; scripts/selfhost/backup.sh
+# backs up the database and the content every night.
 volumes:
   postgres_data:
-    driver: local
   redis_data:
-    driver: local
+  content:
   audio_cache:
-    driver: local
   task_artifacts:
-    driver: local
+  certbot_conf:
+  certbot_www:
 
 networks:
   jisr_net:

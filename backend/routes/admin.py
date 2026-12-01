@@ -633,6 +633,26 @@ def get_quality_report(db: Session = Depends(get_db), actor: Principal = Depends
     require_roles(actor, ('admin',))
     return service.get_quality_report(db=db)
 
+@router.get('/page-reread/status')
+def page_reread_status(db: Session = Depends(get_db), actor: Principal = Depends(get_current_user)):
+    """Progress of re-reading the scanned pages from their images (counts by outcome)."""
+    require_roles(actor, ('admin',))
+    from sqlalchemy import func
+    from backend.models import ScannedPage
+    from backend.modules.curriculum.page_reread import pending
+    rows = db.query(ScannedPage.reread_status, func.count(ScannedPage.id)).group_by(ScannedPage.reread_status).all()
+    return {"by_outcome": {(status or "not_yet"): count for status, count in rows}, "remaining": pending(db).count()}
+
+@router.post('/page-reread/{edition_id}/{pdf_page}/restore')
+def page_reread_restore(edition_id: str, pdf_page: int, db: Session = Depends(get_db),
+                        actor: Principal = Depends(get_current_user)):
+    """Put back a page's text from before it was re-read."""
+    require_roles(actor, ('admin',))
+    from backend.modules.curriculum.page_reread import restore_original
+    if not restore_original(db, edition_id, pdf_page):
+        raise HTTPException(status_code=404, detail='This page has no earlier text to restore')
+    return {"success": True, "edition_id": edition_id, "pdf_page": pdf_page}
+
 @router.get('/ocr-page/{pdf_page}')
 def get_ocr_page(pdf_page: int, edition_id: str | None = None, child_id: Optional[str] = None,
                  db: Session = Depends(get_db), actor: Optional[Principal] = Depends(get_optional_user)):

@@ -401,6 +401,10 @@ class ScannedPage(Base):
     reviewed_by = Column(String(36), nullable=True)
     reviewed_at = Column(DateTime, nullable=True)
     review_note = Column(Text, nullable=True)
+    # Re-read from the scan image by the AI (page_reread.py): the text it replaced, when, and how it went.
+    ocr_text_original = Column(Text, nullable=True)
+    reread_at = Column(DateTime, nullable=True)
+    reread_status = Column(String(20), nullable=True)   # replaced | kept | no_image | failed
 
 
 class VowelledLine(Base):

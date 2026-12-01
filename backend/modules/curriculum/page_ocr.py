@@ -17,11 +17,14 @@ _ARABIC = re.compile(r"[؀-ۿ]")
 MIN_ARABIC_CHARS = 20
 
 _PROMPT = (
-    "This image is one page of a UAE Ministry of Education Arabic-language school textbook. "
-    "Transcribe every piece of Arabic text on the page exactly as printed, in reading order "
-    "(right to left, top to bottom), keeping the diacritics (tashkeel) where they are printed. "
-    "Put each paragraph, heading, list item or exercise line on its own line. "
-    "Do not translate, explain, summarise or add anything. Do not describe pictures. "
+    "This image is one page of a UAE Ministry of Education Arabic-language school textbook for children. "
+    "Transcribe all of the page's Arabic text exactly as printed, in the order a child reads the page: "
+    "right to left and top to bottom, finishing each box, panel or column before the next. "
+    "Include headings, instructions, exercise items, text in speech bubbles and thought clouds, "
+    "word labels under pictures, and the text of tables. Keep every diacritic (tashkeel) exactly as printed. "
+    "Leave out the publisher's copyright notice printed sideways in the page margin, and the page number. "
+    "Put each heading, paragraph, list item, label or exercise line on its own line. "
+    "Do not translate, explain, summarise, correct or add anything, and do not describe pictures. "
     "If the page has no text, reply with nothing."
 )
 

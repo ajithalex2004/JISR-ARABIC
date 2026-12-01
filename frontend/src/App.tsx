@@ -97,8 +97,9 @@ export function App() {
     const viewParam = params.get('view')?.toLowerCase();
     if (viewParam === 'admin' || viewParam === 'admin-upload' || viewParam === 'upload-pdf') return 'admin';
     // Opening the app starts in Foundation to Basic Arabic, unless a link names another page.
-    // A class link from the website (?grade=N) still opens that class's free chapter.
-    return hash || viewParam || (params.get('grade') ? 'catalogue' : 'foundation');
+    // Visitors from the website's class picker (?grade=N) start there too; My Chapter Journey
+    // then opens that class's free chapter.
+    return hash || viewParam || 'foundation';
   });
   // Empty until the student opens a lesson; Ask Fahim then answers for their grade.
   const [selectedLessonId, setSelectedLessonId] = useState<string>('');
@@ -244,6 +245,11 @@ export function App() {
     setIsAuthOpen(true);
   };
   const selectView = (view: string) => {
+    // A visitor's My Chapter Journey is their class's free chapter.
+    if (isGuest && view === 'catalogue' && guestLessonId) {
+      setSelectedLessonId(guestLessonId);
+      return setCurrentView('lesson');
+    }
     if (isGuest && view !== 'lesson' && view !== 'foundation' && !GUEST_SECTIONS.includes(view)) return promptSignup();
     setCurrentView(view);
   };
@@ -512,6 +518,20 @@ export function App() {
             initialGrade={appGrade}
             onSelectGrade={setAppGrade}
           />
+        )}
+
+        {currentView === 'foundation' && isGuest && guestLessonId && (
+          <div className="max-w-6xl mx-auto px-4 pt-4">
+            <div className="border-2 border-emerald-800 bg-emerald-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-emerald-950">
+                <span className="font-black">Class {guestGrade}: Chapter 1 is free.</span> Read it with audio, word meanings and exercises.
+              </p>
+              <button type="button" onClick={() => selectView('catalogue')}
+                className="px-4 py-2 text-sm font-bold bg-emerald-900 text-white">
+                Open the free chapter →
+              </button>
+            </div>
+          </div>
         )}
 
         {currentView === 'foundation' && (

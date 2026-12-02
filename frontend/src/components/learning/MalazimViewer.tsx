@@ -7,6 +7,7 @@ import { api } from '../../services/api';
 import { tone } from '../common/cardTones';
 import { audioManager } from '../../services/audio';
 import { ArabicWordSpans } from '../audio/ArabicWordSpans';
+import { SentencePairs } from '../audio/SentencePairs';
 import { User, ChildProfile } from '../../types';
 import { ChapterPicker, isOpenableChapter, useChapterPicker } from './ChapterPicker';
 
@@ -291,12 +292,10 @@ export const MalazimViewer: React.FC<MalazimViewerProps> = ({
                   </button>
                 </div>
 
-                <div className="text-sm text-slate-800 leading-relaxed text-right mb-3" dir="rtl">
-                  <ArabicWordSpans text={sec.content_ar} className="text-sm leading-relaxed" />
+                <div className="text-sm text-slate-800 leading-relaxed mb-4">
+                  <SentencePairs ar={sec.content_ar} en={sec.content_en} arClassName="text-sm leading-relaxed"
+                    enClassName="text-xs text-slate-500 italic" />
                 </div>
-                <p className="text-xs text-slate-500 italic mb-4">
-                  {sec.content_en}
-                </p>
 
                 {/* Key Takeaways */}
                 <div className="bg-slate-50 border border-slate-200 p-3.5 mb-4">
@@ -400,12 +399,9 @@ export const MalazimViewer: React.FC<MalazimViewerProps> = ({
                   ) : (
                     <div className={`p-2.5 text-xs font-arabic text-right border ${isCorrect ? 'bg-emerald-100 border-emerald-400 text-emerald-950' : 'bg-amber-100 border-amber-400 text-amber-950'}`} dir="rtl">
                       <div className="font-bold mb-0.5">{isCorrect ? '🌟 ممتاز! ' : '💡 انتبه: '}</div>
-                      <ArabicWordSpans text={feedback[sec.section_id]?.explanation_ar || ''} />
-                      {feedback[sec.section_id]?.explanation_en && (
-                        <div className="text-[11px] text-slate-700 font-sans italic mt-1.5 pt-1.5 border-t border-emerald-200/50 text-left" dir="ltr">
-                          {feedback[sec.section_id]?.explanation_en || ''}
-                        </div>
-                      )}
+                      <SentencePairs ar={feedback[sec.section_id]?.explanation_ar || ''} en={feedback[sec.section_id]?.explanation_en}
+                        enClassName="text-[11px] text-slate-700 italic"
+                        enBlockClassName="text-[11px] text-slate-700 italic mt-1.5 pt-1.5 border-t border-emerald-200/50" />
                     </div>
                   )}
                 </div>

@@ -7,6 +7,7 @@ import { api } from '../../services/api';
 import { tone } from '../common/cardTones';
 import { audioManager } from '../../services/audio';
 import { ArabicWordSpans } from '../audio/ArabicWordSpans';
+import { SentencePairs } from '../audio/SentencePairs';
 import { User, ChildProfile } from '../../types';
 
 interface CapsulesGridProps {
@@ -311,13 +312,10 @@ export const CapsulesGrid: React.FC<CapsulesGridProps> = ({ user, activeChild, i
                     {step.title_en && <span className="text-[11px] text-slate-500 font-sans block mt-0.5 text-left" dir="ltr">{step.title_en}</span>}
                   </div>
                   <div className="text-xs text-slate-700 leading-relaxed">
-                    <ArabicWordSpans text={step.explanation_ar} className="text-xs leading-relaxed" />
+                    <SentencePairs ar={step.explanation_ar} en={step.explanation_en} arClassName="text-xs leading-relaxed"
+                      enClassName="text-[11px] text-slate-500 italic"
+                      enBlockClassName="text-[11px] text-slate-500 italic mt-1 pt-1 border-t border-slate-200" />
                   </div>
-                  {step.explanation_en && (
-                    <div className="text-[11px] text-slate-500 font-sans italic mt-1 pt-1 border-t border-slate-200 text-left" dir="ltr">
-                      {step.explanation_en}
-                    </div>
-                  )}
                 </div>
               ))}
             </div>

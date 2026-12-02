@@ -10,6 +10,7 @@ import { tone } from '../common/cardTones';
 import { UpgradeCard } from '../payment/UpgradeCard';
 import { both } from '../payment/pricing';
 import { ArabicWordSpans } from '../audio/ArabicWordSpans';
+import { SentencePairs } from '../audio/SentencePairs';
 
 interface CatalogueViewProps {
   user?: User | null;
@@ -373,22 +374,21 @@ export const CatalogueView: React.FC<CatalogueViewProps> = ({
               </span>
             </div>
 
-            <div className="p-4 bg-white rounded-xl border border-purple-100 text-right leading-loose font-arabic text-lg sm:text-xl text-slate-800 shadow-2xs">
-              <ArabicWordSpans
-                text={
+            <div className="p-4 bg-white rounded-xl border border-purple-100 leading-loose font-arabic text-lg sm:text-xl text-slate-800 shadow-2xs">
+              <SentencePairs
+                ar={
                   isBallGames
                     ? "كُرَةُ القَدَمِ هِيَ اللُّعْبَةُ الأَكْثَرُ شَعْبِيَّةً فِي العَالَمِ. يُحِبُّهَا الكِبَارُ وَالصِّغَارُ، حَيْثُ يَتَنَافَسُ فِي المَلْعَبِ فَرِيقَانِ كَبِيرَانِ لِتَسْجِيلِ الهَدَفِ فِي شِبَاكِ حَارِسِ المَرْمَى."
                     : `نَصُّ الدَّرْسِ الأَوَّلِ: ${firstLesson.title_ar}. يَتَعَلَّمُ الطَّالِبُ فِي هَذَا الفَصْلِ المَفَاهِيمَ اللُّغَوِيَّةَ وَالمُفْرَدَاتِ الأَسَاسِيَّةَ وَفْقَ مِنْهَاجِ وِزَارَةِ التَّرْبِيَةِ وَالتَّعْلِيمِ فِي دَوْلَةِ الإِمَارَاتِ العَرَبِيَّةِ المُتَّحِدَةِ.`
                 }
-                tooltipPlacement="top"
-                className="font-arabic text-lg sm:text-xl text-slate-800"
+                en={isBallGames
+                  ? "Football is the most popular game in the world. Both young and old love it, where two large teams compete on the pitch to score goals into the goalkeeper's net."
+                  : `This is the text of the first chapter: ${firstLesson.title_en.replace(/[.?!]+$/, '')}. In this chapter the student learns the key language ideas and vocabulary of the UAE Ministry of Education curriculum.`}
+                arClassName="font-arabic text-lg sm:text-xl text-slate-800"
+                enClassName="text-sm text-slate-500 italic"
+                divider="border-purple-100"
               />
             </div>
-            <p className="text-xs text-slate-500 italic text-left">
-              {isBallGames
-                ? '"Football is the most popular game in the world. Both young and old love it, where two large teams compete on the pitch to score goals into the goalkeeper\'s net."'
-                : `"Interactive reading passage for Grade ${selectedGrade} (Term ${selectedTerm}): ${firstLesson.title_en}. Students explore authentic vocabulary, language structures, and reading comprehension aligned with CBSE Curriculum standards."`}
-            </p>
           </div>
 
           {/* 4 Interactive Curriculum Pillars for Chapter 1 */}

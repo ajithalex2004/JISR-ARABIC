@@ -6,6 +6,7 @@ import {
 import { api } from '../../services/api';
 import { audioManager } from '../../services/audio';
 import { ArabicWordSpans } from '../audio/ArabicWordSpans';
+import { SentencePairs } from '../audio/SentencePairs';
 import { ArabEnglishToggleSwitch } from '../common/ArabEnglishToggleSwitch';
 import { HomeworkHelper } from './HomeworkHelper';
 
@@ -271,15 +272,11 @@ export const AskFahimModal: React.FC<AskFahimModalProps> = ({
                     )}
                   </div>
 
-                  <div className="text-base text-right leading-relaxed" dir="rtl">
-                    <ArabicWordSpans text={m.text_ar} className="text-base font-bold text-slate-900" />
+                  <div className="leading-relaxed">
+                    <SentencePairs ar={m.text_ar} en={m.text_en} arClassName="text-base font-bold text-slate-900"
+                      enClassName="text-[11px] text-slate-500 italic"
+                      enBlockClassName="text-[11px] text-slate-500 mt-1 italic border-t border-slate-100 pt-1" />
                   </div>
-
-                  {m.text_en && (
-                    <div className="text-[11px] text-slate-500 mt-1 italic border-t border-slate-100 pt-1">
-                      {m.text_en}
-                    </div>
-                  )}
 
                   {m.escalated && (
                     <div className="mt-2 bg-amber-100 p-1.5 text-[10px] text-amber-950 font-bold border border-amber-300 rounded flex items-center gap-1">
@@ -483,17 +480,19 @@ export const AskFahimModal: React.FC<AskFahimModalProps> = ({
                           <span>Listen</span>
                         </button>
                       </div>
-                      <div className="text-sm font-extrabold text-emerald-950 text-right font-arabic leading-relaxed" dir="rtl">
-                        {q.model_answer_ar || (
-                          <span className="text-amber-800 font-semibold">
-                            لم تتضح هذه الإجابة من الورقة — راجعها مع المعلم · Not readable on the paper: check with a teacher
-                          </span>
-                        )}
-                      </div>
-                      {q.model_answer_en && (
-                        <div className="text-[11px] text-emerald-800">
-                          {q.model_answer_en}
-                        </div>
+                      {q.model_answer_ar ? (
+                        <SentencePairs ar={q.model_answer_ar} en={q.model_answer_en}
+                          arClassName="text-sm font-extrabold text-emerald-950 font-arabic leading-relaxed"
+                          enClassName="text-[11px] text-emerald-800" divider="border-emerald-200" />
+                      ) : (
+                        <>
+                          <div className="text-sm font-extrabold text-emerald-950 text-right font-arabic leading-relaxed" dir="rtl">
+                            <span className="text-amber-800 font-semibold">
+                              لم تتضح هذه الإجابة من الورقة — راجعها مع المعلم · Not readable on the paper: check with a teacher
+                            </span>
+                          </div>
+                          {q.model_answer_en && <div className="text-[11px] text-emerald-800">{q.model_answer_en}</div>}
+                        </>
                       )}
                     </div>
 

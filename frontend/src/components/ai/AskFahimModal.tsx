@@ -91,7 +91,8 @@ export const AskFahimModal: React.FC<AskFahimModalProps> = ({
           escalated: res.escalated_to_tutor
         }
       ]);
-      audioManager.playArabic(res.answer_ar);
+      // The answer is not read aloud by itself (long answers made a long recording start on
+      // their own); the speaker button on the answer plays it when the student wants.
     } catch (err: any) {
       setMessages((prev) => [
         ...prev,
@@ -161,10 +162,7 @@ export const AskFahimModal: React.FC<AskFahimModalProps> = ({
         term: 1,
         child_id: childId,
       });
-      setSolvedPaper(res);
-      if (res.questions?.[0]?.model_answer_ar) {
-        audioManager.playArabic(res.questions[0].model_answer_ar);
-      }
+      setSolvedPaper(res);   // answers play from their Listen buttons, not by themselves
     } catch (err: any) {
       setPaperError(err.message || 'Failed to solve question paper');
     } finally {

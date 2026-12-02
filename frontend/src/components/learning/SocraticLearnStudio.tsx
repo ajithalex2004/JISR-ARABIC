@@ -145,8 +145,7 @@ export const SocraticLearnStudio: React.FC<SocraticLearnStudioProps> = ({ active
       };
 
       setMessages((prev) => [...prev, fahimMsg]);
-      // Play speech audio automatically
-      audioManager.playArabic(res.response_ar);
+      // Not read aloud by itself: the speaker button on the answer plays it.
     } catch (err) {
       setMessages((prev) => [
         ...prev,

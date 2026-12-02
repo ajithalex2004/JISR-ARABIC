@@ -16,6 +16,8 @@ import { AlignedSentence } from '../audio/AlignedSentence';
 import { useAlignments } from '../../services/alignment';
 import { UpgradeCard } from '../payment/UpgradeCard';
 
+const splitPageLines = (text: string) => text.split('\n').map((l) => l.trim()).filter(Boolean);
+
 interface LessonViewerProps {
   lessonId: string;
   activeChild: ChildProfile | null;
@@ -634,18 +636,43 @@ export const LessonViewer: React.FC<LessonViewerProps> = ({
                       </span>
                     </div>
 
-                    {/* Arabic Text with Word Tooltips */}
-                    <div className="text-right leading-loose font-arabic text-lg text-slate-900 select-text" dir="rtl">
-                      <ArabicWordSpans text={para} className="text-lg text-slate-900 font-arabic select-text" />
-                    </div>
-
-                    {/* English Translation Directly Below */}
-                    <div className="text-xs text-slate-600 italic bg-white p-3 border border-slate-200 text-left rounded-xs">
-                      <span className="font-bold text-slate-800 not-italic block mb-0.5 text-left font-sans">
-                        English Translation (الترجمة الإنجليزية):
-                      </span>
-                      {chapterPageData.paragraphs_en?.[idx] || <span className="not-italic text-slate-400">English translation not available yet for this paragraph.</span>}
-                    </div>
+                    {(() => {
+                      // Lines the page printed separately stay on their own lines; when the Arabic and
+                      // English lines pair up, each sentence shows its English right below it.
+                      const arLines = splitPageLines(para);
+                      const enLines = splitPageLines(chapterPageData.paragraphs_en?.[idx] || '');
+                      if (enLines.length > 0 && arLines.length === enLines.length) {
+                        return (
+                          <div className="space-y-1" dir="rtl">
+                            {arLines.map((line, lIdx) => (
+                              <div key={lIdx} className={lIdx < arLines.length - 1 ? 'pb-2 border-b border-dashed border-slate-200' : ''}>
+                                <div className="text-right leading-loose font-arabic text-lg text-slate-900 select-text">
+                                  <ArabicWordSpans text={line} className="text-lg text-slate-900 font-arabic select-text" />
+                                </div>
+                                <div dir="ltr" className="text-right font-sans text-sm text-slate-600 italic leading-relaxed">{enLines[lIdx]}</div>
+                              </div>
+                            ))}
+                          </div>
+                        );
+                      }
+                      return (
+                        <>
+                          <div className="text-right leading-loose font-arabic text-lg text-slate-900 select-text space-y-1" dir="rtl">
+                            {arLines.map((line, lIdx) => (
+                              <div key={lIdx}><ArabicWordSpans text={line} className="text-lg text-slate-900 font-arabic select-text" /></div>
+                            ))}
+                          </div>
+                          <div className="text-xs text-slate-600 italic bg-white p-3 border border-slate-200 text-left rounded-xs">
+                            <span className="font-bold text-slate-800 not-italic block mb-0.5 text-left font-sans">
+                              English Translation (الترجمة الإنجليزية):
+                            </span>
+                            {enLines.length
+                              ? enLines.map((line, lIdx) => <div key={lIdx}>{line}</div>)
+                              : <span className="not-italic text-slate-400">English translation not available yet for this paragraph.</span>}
+                          </div>
+                        </>
+                      );
+                    })()}
                   </div>
                 ))}
               </div>

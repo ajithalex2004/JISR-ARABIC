@@ -51,5 +51,36 @@ class TestFragmentedText(unittest.TestCase):
         self.assertTrue(data["paragraphs_en"][0].startswith("I collaborate"))
 
 
+    def test_an_image_reading_with_tracing_letters_is_shown(self):
+        # Class 1 pages print rows of single letters to trace: a reading of the scan has many
+        # one-letter lines, but it is the page's real text, unlike a broken PDF text layer.
+        tracing = ("أُحَدِّدُ الْكَلِماتِ الَّتي تَبْدَأُ بِصَوْتِ (ح)، وَأُلَوِّنُ رُسوماتِها.\n"
+                   "أَتَتَبَّعُ الْحُروفَ، ثُمَّ أَكْتُبُها بِنَفْسي.\n" + "حَ\n" * 8)
+        self.assertTrue(is_fragmented_text(tracing))
+
+        def shown(status):
+            class Page:
+                ocr_text_ar = tracing
+                review_status = status
+                printed_page = 33
+                confidence = 0.9
+
+            class Query:
+                def filter(self, *a): return self
+                def first(self): return Page()
+
+            class Session:
+                def query(self, *a): return Query()
+                def close(self): pass
+
+            with patch("backend.database.SessionLocal", return_value=Session()), \
+                    patch("backend.modules.curriculum.authoring.translate_paragraphs", lambda paras: ["" for _ in paras]):
+                data = get_page_ocr_data(33, "moe_gr1_vol1_2023")
+            return any("أُحَدِّدُ" in p for p in data.get("paragraphs", []))
+
+        self.assertTrue(shown("ai_reread"))
+        self.assertTrue(shown("ai_ocr"))
+        self.assertFalse(shown("automatic_extracted"))   # the same lines from a PDF text layer are not
+
 if __name__ == "__main__":
     unittest.main()

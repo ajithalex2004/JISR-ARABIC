@@ -64,7 +64,17 @@ def is_fragmented_text(text: str) -> bool:
 
 
 def has_usable_text(text: str) -> bool:
+    """For a PDF's own text layer: enough Arabic, and not broken into one-letter lines."""
     return len(_ARABIC.findall(text or "")) >= MIN_ARABIC_CHARS and not is_fragmented_text(text)
+
+
+def has_readable_reading(text: str) -> bool:
+    """For the AI's reading of a page image: enough Arabic.
+
+    Not judged by is_fragmented_text: early-grade pages print letters on their own (tracing rows
+    such as "حَ حَ حَ", single-letter cards), so a correct reading can have many one-letter lines;
+    that rule is for PDF text layers, which break whole words into letters."""
+    return len(_ARABIC.findall(text or "")) >= MIN_ARABIC_CHARS
 
 
 def transcribe_page_image(png_bytes: bytes, *, page_label: str = "") -> Optional[str]:

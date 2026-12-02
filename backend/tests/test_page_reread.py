@@ -105,6 +105,18 @@ class RereadTests(unittest.TestCase):
         self.db.expire_all()
         self.assertEqual(self.page(10).ocr_text_ar, NEW)
 
+    def test_an_early_grade_page_with_tracing_letters_is_read(self):
+        # Class 1 pages print rows of single letters to trace; each comes back on its own line.
+        reading = ("أُحَدِّدُ الْكَلِماتِ الَّتي تَبْدَأُ بِصَوْتِ (ح)، وَأُلَوِّنُ رُسوماتِها.\n"
+                   "أَتَتَبَّعُ النِّقاطَ لِأُكْمِلَ الرَّقْمَ (5).\nأَحُوطُ (5) خِرافٍ وَأُلَوِّنُها.\n"
+                   "أَتَتَبَّعُ الْحُروفَ، ثُمَّ أَكْتُبُها بِنَفْسي.\n" + "حَ\n" * 6)
+        page = self.page(8)
+        page.ocr_text_ar = "أحدد الكلمات التي تبدأ بصوت ح وألون رسوماتها أتتبع النقاط"
+        self.db.commit()
+        with patch("backend.modules.curriculum.page_ocr.transcribe_page_image", return_value=reading):
+            self.assertEqual(page_reread.reread_now(self.db, "moe_gr3_vol1_2023", 8), "replaced")
+        self.assertEqual(self.page(8).ocr_text_ar, reading)
+
     def test_admin_screen_endpoints(self):
         from fastapi.testclient import TestClient
         from backend.api.dependencies import get_current_user

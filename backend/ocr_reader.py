@@ -1387,8 +1387,12 @@ def get_page_ocr_data(pdf_page: int, edition_id: str | None = None) -> Dict[str,
             authored_gr5 = bool((TEXTBOOK_PAGES_DATA.get(page_key_int) or TEXTBOOK_PAGES_DATA.get(page_key_str))
                                 and (not edition_id or (('gr5' in edition_id.lower() or 'grade5' in edition_id.lower())
                                                         and ('vol1' in edition_id.lower() or 'term1' in edition_id.lower()))))
+            # A PDF text layer broken into single letters is not shown; a reading of the page image
+            # (by the AI or checked by a teacher) is, even when the page prints letters on their
+            # own (early-grade tracing rows such as "حَ حَ حَ").
+            read_from_image = sp is not None and sp.review_status in ("ai_reread", "ai_ocr", "reviewed")
             if (sp and sp.ocr_text_ar and sp.review_status != "automatic_unverified"
-                    and not authored_gr5 and not is_fragmented_text(sp.ocr_text_ar)):
+                    and not authored_gr5 and (read_from_image or not is_fragmented_text(sp.ocr_text_ar))):
                 from backend.modules.curriculum.authoring import _clean_ocr_paragraphs, translate_paragraphs
                 paras = _clean_ocr_paragraphs(sp.ocr_text_ar, sp.printed_page)
                 paras_en = translate_paragraphs(paras)

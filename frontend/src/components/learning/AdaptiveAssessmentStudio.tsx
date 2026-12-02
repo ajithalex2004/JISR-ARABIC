@@ -7,6 +7,7 @@ import { api } from '../../services/api';
 import { tone } from '../common/cardTones';
 import { UpgradeCard } from '../payment/UpgradeCard';
 import { ArabicWordSpans } from '../audio/ArabicWordSpans';
+import { SentencePairs } from '../audio/SentencePairs';
 import { ChildProfile, TermSummary } from '../../types';
 
 interface AdaptiveAssessmentStudioProps {
@@ -389,14 +390,11 @@ export const AdaptiveAssessmentStudio: React.FC<AdaptiveAssessmentStudioProps> =
                   <h2 className="text-2xl font-black text-slate-900 font-arabic">
                     نتيجة محاكاة الاختبار (Exam Simulation Result)
                   </h2>
-                  <p className="text-xs text-slate-700 mt-1 font-arabic font-bold" dir="rtl">
-                    {examResult?.feedback_ar}
-                  </p>
-                  {examResult?.feedback_en && (
-                    <p className="text-xs text-slate-500 mt-1 italic font-sans" dir="ltr">
-                      {examResult.feedback_en}
-                    </p>
-                  )}
+                  <div className="mt-1">
+                    <SentencePairs ar={examResult?.feedback_ar || ''} en={examResult?.feedback_en}
+                      arClassName="text-xs text-slate-700 font-arabic font-bold"
+                      enClassName="text-xs text-slate-500 italic" enBlockClassName="text-xs text-slate-500 italic mt-1" />
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-4 bg-slate-50 p-4 border border-slate-200">

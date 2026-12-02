@@ -3,6 +3,7 @@ import { Camera, Upload, Loader2, Lightbulb, Volume2, CheckCircle2, AlertCircle,
 import { api } from '../../services/api';
 import { audioManager } from '../../services/audio';
 import { ArabicWordSpans } from '../audio/ArabicWordSpans';
+import { SentencePairs } from '../audio/SentencePairs';
 
 type Question = {
   number: string;
@@ -149,8 +150,7 @@ function QuestionCard({ q, scanId, childId }: { q: Question; scanId: string; chi
     {result && verdict && <div role="status" className={`border rounded-lg p-2 text-sm space-y-1 ${verdict.className}`}>
       <div className="font-bold">{verdict.label}</div>
       {result.student_answer_read && <p className="text-xs opacity-80">Fahim read: <span dir="rtl" className="font-arabic">{result.student_answer_read}</span></p>}
-      <p>{result.feedback_en}</p>
-      <p dir="rtl" className="font-arabic">{result.feedback_ar}</p>
+      <SentencePairs ar={result.feedback_ar} en={result.feedback_en} arClassName="font-arabic" enClassName="text-sm" />
     </div>}
   </article>;
 }

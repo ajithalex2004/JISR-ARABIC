@@ -6,6 +6,7 @@ import {
 import { api } from '../../services/api';
 import { audioManager } from '../../services/audio';
 import { ArabicWordSpans } from '../audio/ArabicWordSpans';
+import { SentencePairs } from '../audio/SentencePairs';
 import { ChildProfile } from '../../types';
 
 interface SocraticLearnStudioProps {
@@ -278,14 +279,11 @@ export const SocraticLearnStudio: React.FC<SocraticLearnStudioProps> = ({ active
                       : 'bg-white text-slate-900 border-slate-300 shadow-sm'
                   }`}
                 >
-                  <div className="text-base text-right leading-relaxed" dir="rtl">
-                    <ArabicWordSpans text={m.text_ar} className={`text-base font-bold ${isUser ? 'text-white' : 'text-slate-900'}`} />
+                  <div className="leading-relaxed">
+                    <SentencePairs ar={m.text_ar} en={m.text_en} arClassName={`text-base font-bold ${isUser ? 'text-white' : 'text-slate-900'}`}
+                      enClassName={`text-[11px] italic ${isUser ? 'text-emerald-100' : 'text-slate-500'}`}
+                      enBlockClassName={`text-[11px] italic mt-1.5 pt-1.5 border-t border-slate-100 ${isUser ? 'text-emerald-100' : 'text-slate-500'}`} />
                   </div>
-                  {m.text_en && (
-                    <div className="text-[11px] text-slate-500 mt-1.5 pt-1.5 border-t border-slate-100 italic">
-                      {m.text_en}
-                    </div>
-                  )}
 
                   {m.is_mastered && (
                     <div className="mt-2.5 bg-emerald-50 border border-emerald-300 p-2 flex items-center gap-2 text-emerald-900 text-xs font-bold">

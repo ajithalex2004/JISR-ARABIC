@@ -49,7 +49,8 @@ def reread_page(db: Session, page) -> str:
     """Read one page again from its image; returns the outcome stored in reread_status.
 
     Raises AIUnavailable when no AI provider can answer (the batch stops and tries later)."""
-    from backend.modules.curriculum.page_ocr import drop_copyright_notice, has_usable_text, transcribe_page_image
+    from backend.modules.curriculum.page_ocr import (drop_copyright_notice, has_readable_reading, has_usable_text,
+                                                     transcribe_page_image)
     now = datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
     image = page_image(page.book_edition_id, page.pdf_page)
     if image is None:
@@ -59,7 +60,7 @@ def reread_page(db: Session, page) -> str:
         old = page.ocr_text_ar or ""
         # The old text is compared without the margin copyright notice the new reading leaves out.
         old_lesson = drop_copyright_notice(old)
-        if not text or not has_usable_text(text):
+        if not text or not has_readable_reading(text):
             # Nothing readable came back; a page with little or no text keeps what it had.
             outcome = "failed" if has_usable_text(old_lesson) else "kept"
         elif _letters(old_lesson) and _letters(text) < MIN_SHARE_OF_OLD * _letters(old_lesson):

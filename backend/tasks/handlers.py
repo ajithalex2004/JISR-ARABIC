@@ -234,7 +234,8 @@ def handle_process_textbook_ocr(params: Dict[str, Any], update_progress: Callabl
             reader = None
 
     from backend.ai.errors import AIUnavailable
-    from backend.modules.curriculum.page_ocr import has_usable_text, is_fragmented_text, transcribe_page_image
+    from backend.modules.curriculum.page_ocr import (has_readable_reading, has_usable_text, is_fragmented_text,
+                                                     transcribe_page_image)
 
     pdfium_doc = None
     try:
@@ -336,7 +337,7 @@ def handle_process_textbook_ocr(params: Dict[str, Any], update_progress: Callabl
                         # read, and let a re-upload of the same PDF continue from this page.
                         paused = {"page": p_num, "reason": str(exc)}
                         break
-            if ocr_text and has_usable_text(ocr_text):
+            if ocr_text and has_readable_reading(ocr_text):
                 extracted_text = ocr_text
                 review_status = "ai_ocr"
                 confidence = 0.85

@@ -619,6 +619,21 @@ export const TextbookReader: React.FC<TextbookReaderProps> = ({
                       // Matches exist only where the Arabic and English have the same lines.
                       const lineChunks = (lIdx: number): AlignmentChunk[] =>
                         arLines.length === enLines.length ? lineMatches.get(lineKey(arLines[lIdx], enLines[lIdx])) ?? [] : [];
+                      // Each sentence shows its English right below it when the lines pair up one to one;
+                      // otherwise the English stays together under the paragraph.
+                      const paired = enLines.length > 0 && arLines.length === enLines.length;
+                      const enLine = (lIdx: number) => (
+                        <AlignedEnglish
+                          text={enLines[lIdx]}
+                          chunks={lineChunks(lIdx)}
+                          playingChunk={(() => {
+                            const spoken = localWordIndex(playback.text, playback.index, arLines[lIdx] ?? '');
+                            return spoken >= 0 ? lineChunks(lIdx).findIndex((c) => c.ar.includes(spoken)) : -1;
+                          })()}
+                          activeChunk={readerMatch && readerMatch.p === pIdx && readerMatch.l === lIdx ? readerMatch.c : null}
+                          onActivate={(c) => setReaderMatch(c === null || c < 0 ? null : { p: pIdx, l: lIdx, c })}
+                        />
+                      );
 
                       return (
                         <div
@@ -643,7 +658,8 @@ export const TextbookReader: React.FC<TextbookReaderProps> = ({
                               const chunks = lineChunks(lIdx);
                               const active = readerMatch && readerMatch.p === pIdx && readerMatch.l === lIdx ? chunks[readerMatch.c] : undefined;
                               return (
-                                <div key={lIdx} className={isCard && lIdx === 0 ? 'text-emerald-950' : ''}>
+                                <div key={lIdx} className={`${isCard && lIdx === 0 ? 'text-emerald-950' : ''} ${
+                                  paired && lIdx < arLines.length - 1 ? 'pb-2 border-b border-dashed border-slate-200' : ''}`}>
                                   <ArabicWordSpans
                                     text={line}
                                     className={`leading-loose text-slate-900 ${
@@ -655,17 +671,24 @@ export const TextbookReader: React.FC<TextbookReaderProps> = ({
                                       setReaderMatch(c >= 0 ? { p: pIdx, l: lIdx, c } : null);
                                     } : undefined}
                                   />
+                                  {paired && (
+                                    <div dir="ltr" className={`text-right font-sans leading-relaxed ${
+                                      isCard && lIdx === 0 ? 'font-bold text-sm text-slate-800'
+                                        : isCard && !isExampleLine(arLines[lIdx]) ? 'text-sm text-slate-600' : 'text-sm text-slate-600 italic'}`}>
+                                      {enLine(lIdx)}
+                                    </div>
+                                  )}
                                 </div>
                               );
                             })}
                           </div>
 
-                          {/* English Translation Directly Below */}
-                          {enLines.length > 0 && (
+                          {/* English translation together below the paragraph (when lines don't pair up) */}
+                          {enLines.length > 0 && !paired && (
                             <div className="pt-2 border-t border-slate-200 text-xs text-slate-600 font-sans text-left leading-relaxed flex gap-1" dir="ltr">
                               <span className="font-semibold text-slate-400 mr-1 shrink-0">EN:</span>
                               <div className="space-y-0.5 min-w-0">
-                                {enLines.map((line, lIdx) => (
+                                {enLines.map((_line, lIdx) => (
                                   <div
                                     key={lIdx}
                                     className={
@@ -676,16 +699,7 @@ export const TextbookReader: React.FC<TextbookReaderProps> = ({
                                           : isCard ? '' : 'italic'
                                     }
                                   >
-                                    <AlignedEnglish
-                                      text={line}
-                                      chunks={lineChunks(lIdx)}
-                                      playingChunk={(() => {
-                                        const spoken = localWordIndex(playback.text, playback.index, arLines[lIdx] ?? '');
-                                        return spoken >= 0 ? lineChunks(lIdx).findIndex((c) => c.ar.includes(spoken)) : -1;
-                                      })()}
-                                      activeChunk={readerMatch && readerMatch.p === pIdx && readerMatch.l === lIdx ? readerMatch.c : null}
-                                      onActivate={(c) => setReaderMatch(c === null || c < 0 ? null : { p: pIdx, l: lIdx, c })}
-                                    />
+                                    {enLine(lIdx)}
                                   </div>
                                 ))}
                               </div>

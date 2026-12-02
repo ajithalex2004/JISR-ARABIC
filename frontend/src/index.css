@@ -261,20 +261,25 @@ body {
   border-bottom-color: #eab308;
 }
 
-/* Custom rounded scrollbar */
+/* Scrollbars: wide and dark enough to spot at a glance (dark slate handle on a light grey track). */
+html {
+  scrollbar-color: #475569 #e2e8f0;   /* Firefox and newer Chrome/Edge: handle, track */
+}
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 12px;
+  height: 12px;
 }
 ::-webkit-scrollbar-track {
-  background: #f8f9fe;
-}
-::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: #e2e8f0;
   border-radius: 9999px;
 }
+::-webkit-scrollbar-thumb {
+  background: #475569;
+  border-radius: 9999px;
+  border: 2px solid #e2e8f0;
+}
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: #1e293b;
 }
 
 

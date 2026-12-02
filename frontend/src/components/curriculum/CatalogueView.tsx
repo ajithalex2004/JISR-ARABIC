@@ -462,7 +462,7 @@ export const CatalogueView: React.FC<CatalogueViewProps> = ({
                 <FlaskConical className="w-5 h-5" />
               </div>
               <h4 className="text-sm font-bold text-slate-900 group-hover:text-amber-700 transition-colors">
-                4. اختبار محاكاة الوزارة (Ministry Mock Exam)
+                4. اختبار تجريبي (Mock Exam)
               </h4>
               <p className="text-xs text-slate-500 mt-1">
                 10-question adaptive quiz aligned with CBSE Curriculum exam standards.

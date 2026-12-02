@@ -215,15 +215,6 @@ class ProfileView extends StatelessWidget {
           child: Column(
             children: [
               _profileRow(
-                icon: Icons.chat_bubble_outline,
-                iconColor: const Color(0xFF6C5CE7),
-                iconBg: const Color(0xFFF3F0FF),
-                titleAr: isArabic ? 'آخر محادثة مع المعلم الذكي' : 'Latest Session with AI Mentor',
-                subtitleEn: isArabic ? 'استئناف الحوار التفاعلي السقراطي' : 'Resume Socratic conversational mentoring',
-                onTap: onOpenAskFahim,
-              ),
-              const Divider(height: 1, indent: 64, color: Color(0xFFF1F5F9)),
-              _profileRow(
                 icon: Icons.receipt_long_outlined,
                 iconColor: const Color(0xFF2563EB),
                 iconBg: const Color(0xFFDBEAFE),

@@ -493,21 +493,6 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                 const ArabEnglishToggleSwitch(compact: true),
                 const SizedBox(width: 6),
                 const TashkeelToggleSwitch(),
-                const SizedBox(width: 8),
-                ElevatedButton.icon(
-                  onPressed: widget.onOpenAskFahim,
-                  icon: const Icon(Icons.smart_toy_rounded, size: 14),
-                  label: Text(
-                    widget.isArabic ? 'اسأل فاهم' : 'Ask Fahim',
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF3B82F6),
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                ),
               ],
             ),
           ],

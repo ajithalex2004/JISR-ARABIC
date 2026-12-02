@@ -3687,6 +3687,51 @@ const SUFFIX_RULES = [
   { s: 'ا', note: '' }
 ];
 
+/**
+ * Words written with the same letters whose meaning depends on the vowel marks. Without marks
+ * the dictionary can only guess, so a vowelled word is checked here first: `first` is the vowel
+ * on the word's first letter (fatha, kasra or damma; a shadda may sit with it), `second` the one
+ * on its second letter when that matters (شَعَرَ "felt" / شَعْر "hair").
+ */
+const FATHA = '\u064E', DAMMA = '\u064F', KASRA = '\u0650';
+const HOMOGRAPHS: { letters: string; meanings: { first: string; second?: string; def: WordDefinition }[] }[] = [
+  { letters: 'شعر', meanings: [
+    { first: FATHA, second: FATHA, def: { translation: 'felt', partOfSpeech: 'verb', root: 'ش-ع-ر' } },
+    { first: FATHA, def: { translation: 'hair', partOfSpeech: 'noun', root: 'ش-ع-ر' } },
+    { first: KASRA, def: { translation: 'poetry', partOfSpeech: 'noun', root: 'ش-ع-ر' } },
+  ] },
+  { letters: 'علم', meanings: [
+    { first: FATHA, def: { translation: 'flag', partOfSpeech: 'noun', root: 'ع-ل-م' } },
+    { first: KASRA, def: { translation: 'knowledge / science', partOfSpeech: 'noun', root: 'ع-ل-م' } },
+  ] },
+  { letters: 'حب', meanings: [
+    { first: DAMMA, def: { translation: 'love', partOfSpeech: 'noun', root: 'ح-ب-ب' } },
+    { first: FATHA, def: { translation: 'seeds / grains', partOfSpeech: 'noun', root: 'ح-ب-ب' } },
+  ] },
+  { letters: 'جد', meanings: [
+    { first: FATHA, def: { translation: 'grandfather', partOfSpeech: 'noun', root: 'ج-د-د', category: 'family' } },
+    { first: KASRA, def: { translation: 'very / seriousness', partOfSpeech: 'adverb', root: 'ج-د-د' } },
+  ] },
+];
+const MARKS = '[\u064B-\u0652\u0670]*';
+const HOMOGRAPH_PATTERNS = HOMOGRAPHS.map((h) => ({
+  ...h,
+  // The word itself, after any attached ال / و / ب ... and before any ending (ي، ه، ها ...).
+  pattern: new RegExp(`^(?:[وفبلك]${MARKS})?(?:ا${MARKS}ل${MARKS})?${h.letters[0]}(${MARKS})${h.letters[1]}(${MARKS})${h.letters.slice(2).split('').join(MARKS)}${MARKS}(?:[يهكن]${MARKS}[امن]?${MARKS})?$`),
+}));
+
+function homographMeaning(word: string): WordDefinition | undefined {
+  if (!/[\u064E-\u0650]/.test(word)) return undefined;   // no vowel marks: nothing to go by
+  for (const h of HOMOGRAPH_PATTERNS) {
+    const m = word.match(h.pattern);
+    if (!m) continue;
+    const found = h.meanings.find((meaning) => m[1].includes(meaning.first)
+      && (!meaning.second || m[2].includes(meaning.second)));
+    if (found) return found.def;
+  }
+  return undefined;
+}
+
 function hasArabicLetters(str: string): boolean {
   return /[\u0600-\u06FF]/.test(str);
 }
@@ -3757,6 +3802,10 @@ export function getWordTranslation(rawWord: string, depth = 0): WordDefinition {
       partOfSpeech: 'noun'
     };
   }
+
+  // 1b. Words spelled alike but told apart by their vowel marks (شَعْر hair / شِعْر poetry).
+  const byVowels = homographMeaning(cleanWord);
+  if (byVowels) return byVowels;
 
   const normalized = normalizeArabic(cleanWord);
   const canon = canonicalArabic(cleanWord);

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   BookOpen, Lock, Unlock, Play, CheckCircle2, Clock, Sparkles,
   ChevronRight, FlaskConical, BookText, Mic, Volume2, ArrowRight,
-  Award, FileText, CheckCircle, GraduationCap, Calendar, GitFork
+  Award, FileText, CheckCircle, GraduationCap, Calendar
 } from 'lucide-react';
 import { LessonSummary, TermSummary, ChildProfile, User } from '../../types';
 import { api } from '../../services/api';
@@ -288,106 +288,6 @@ export const CatalogueView: React.FC<CatalogueViewProps> = ({
           <span className="text-emerald-700 font-bold">
             {termComingSoon ? 'قريباً (Coming soon)' : isTermUnlocked ? 'متاح بالكامل' : 'يحتاج اشتراك'}
           </span>
-        </div>
-      </div>
-
-      {/* 1. Header Banner: Strictly Arabic Curriculum Only */}
-      <div className="bg-gradient-to-r from-[#58337e] via-[#6c5ce7] to-[#4a154b] rounded-3xl p-6 sm:p-8 text-white shadow-xl relative overflow-hidden">
-        {/* Subtle decorative circles */}
-        <div className="absolute -top-16 -right-16 w-56 h-56 bg-white/10 rounded-full blur-2xl pointer-events-none" />
-        <div className="absolute -bottom-20 -left-12 w-48 h-48 bg-emerald-500/15 rounded-full blur-xl pointer-events-none" />
-
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="bg-[#22c55e] text-white font-bold px-3 py-1 rounded-full text-xs uppercase tracking-wider shadow-sm">
-                CBSE Curriculum
-              </span>
-              <span className="bg-white/20 text-purple-100 font-semibold px-3 py-1 rounded-full text-xs backdrop-blur-xs">
-                Grade {selectedGrade} · Term {selectedTerm}
-              </span>
-              <span className="bg-purple-900/40 text-purple-200 font-medium px-3 py-1 rounded-full text-xs">
-                {lessons.length || 0} Chapters
-              </span>
-            </div>
-
-            <h1 className="text-3xl sm:text-4xl font-black font-arabic tracking-tight text-white pt-1">
-              <ArabicWordSpans
-                text="مِنْهَاجُ اللُّغَةِ العَرَبِيَّةِ (العَرَبِيَّةُ تَجْمَعُنَا)"
-                tooltipPlacement="bottom"
-                className="text-white"
-              />
-            </h1>
-
-            <p className="text-purple-100 text-sm max-w-2xl font-medium leading-relaxed">
-              Modern Standard Arabic for Non-Native & Native Learners. Interactive textbook, word-level audio translations, smart study booklets, and adaptive quizzes.
-            </p>
-          </div>
-
-          {/* Progress / Diagnostic Badge */}
-          <div className="flex items-center gap-4 bg-white/10 backdrop-blur-md px-5 py-4 rounded-2xl border border-white/15 shrink-0 self-start md:self-auto">
-            <div className="relative w-14 h-14 flex items-center justify-center">
-              <svg className="w-14 h-14 transform -rotate-90" viewBox="0 0 36 36">
-                <path
-                  className="text-white/20"
-                  strokeWidth="3.5"
-                  stroke="currentColor"
-                  fill="none"
-                  d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                />
-                <path
-                  className="text-[#22c55e]"
-                  strokeDasharray={`${activeChild?.diagnostic_score || 0}, 100`}
-                  strokeWidth="3.5"
-                  strokeLinecap="round"
-                  stroke="currentColor"
-                  fill="none"
-                  d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                />
-              </svg>
-              <span className="absolute text-xs font-black text-white">
-                {activeChild?.diagnostic_score ? `${activeChild.diagnostic_score}%` : '—'}
-              </span>
-            </div>
-            <div>
-              <div className="text-xs text-purple-200 font-semibold uppercase tracking-wider">Curriculum Mastery</div>
-              <div className="text-sm font-bold text-white">
-                {/* No placement check yet: say so instead of showing a made-up 85% / INTERMEDIATE. */}
-                {activeChild?.diagnostic_level ? activeChild.diagnostic_level.toUpperCase() : 'Not assessed yet'}
-              </div>
-              {!activeChild?.diagnostic_score && (
-                <div className="text-[11px] text-emerald-300 font-medium">Take the placement check to see it</div>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Visual Learning Showcase: Mindmaps & Flowcharts */}
-      <div className="bg-gradient-to-r from-indigo-900 via-indigo-800 to-purple-900 rounded-3xl p-6 sm:p-7 text-white shadow-xl relative overflow-hidden border border-indigo-500/30">
-        <div className="absolute -right-10 -bottom-10 w-52 h-52 bg-indigo-500/20 rounded-full blur-2xl pointer-events-none" />
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-5">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/30 border border-indigo-400/30 text-xs font-bold text-amber-300">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>جديد • دراسة بصرية تفاعلية (NEW • VISUAL LEARNING)</span>
-            </div>
-            <h2 className="text-2xl sm:text-3xl font-black text-white flex items-center gap-3">
-              <GitFork className="w-7 h-7 text-amber-300 transform rotate-90" />
-              <span>خرائط المفاهيم والتدفق الذهني (Mindmaps & Flowcharts)</span>
-            </h2>
-            <p className="text-xs sm:text-sm text-indigo-200 max-w-2xl leading-relaxed">
-              Interactive concept mindmaps for lessons, syntax decision flowcharts & grammar rules tree designed for quick visual mastery.
-            </p>
-          </div>
-
-          <button
-            onClick={() => onSelectView && onSelectView('mindmaps')}
-            className="shrink-0 px-6 py-3.5 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-black text-sm rounded-2xl shadow-lg hover:shadow-xl transition-all flex items-center gap-2.5 cursor-pointer self-start md:self-auto"
-          >
-            <span>استكشف خرائط المفاهيم (Open Mindmaps)</span>
-            <ArrowRight className="w-4 h-4 rtl:rotate-180" />
-          </button>
         </div>
       </div>
 

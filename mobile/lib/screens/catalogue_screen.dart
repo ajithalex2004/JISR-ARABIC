@@ -566,8 +566,8 @@ class CatalogueScreen extends StatelessWidget {
                           ),
                           _buildPillarCard(
                             number: '4',
-                            titleAr: 'اختبار محاكاة الوزارة',
-                            titleEn: 'Ministry Mock Exam',
+                            titleAr: 'اختبار تجريبي',
+                            titleEn: 'Mock Exam',
                             subtitle: '١٠ أسئلة تدريبية مع توقيت',
                             icon: Icons.quiz_rounded,
                             color: const Color(0xFFF59E0B),

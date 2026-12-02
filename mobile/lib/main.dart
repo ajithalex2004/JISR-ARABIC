@@ -1179,27 +1179,6 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
               ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 2),
-            child: ElevatedButton.icon(
-              onPressed: _showAskFahimDialog,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF6C5CE7),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                elevation: 0,
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              icon: const Icon(Icons.auto_awesome, size: 11, color: Color(0xFFFBBF24)),
-              label: Text(
-                _isArabic ? 'اسأل فاهم' : 'Ask Fahim',
-                style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold),
-              ),
-            ),
-          ),
-          const SizedBox(width: 2),
           if (_user?['role'] == 'admin')
             IconButton(
               icon: const Icon(Icons.admin_panel_settings, color: Color(0xFFFBBF24)),

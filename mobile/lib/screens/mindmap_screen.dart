@@ -1489,30 +1489,6 @@ class _MindmapsScreenState extends State<MindmapsScreen> with SingleTickerProvid
                       ),
                     ],
                   ),
-                  InkWell(
-                    onTap: () {
-                      if (widget.onAskFahim != null) {
-                        widget.onAskFahim!('اشرح لي بالتفصيل خريطة مفاهيم درس: ${chapter['titleAr']}');
-                      }
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.auto_awesome, color: Color(0xFF6C5CE7), size: 14),
-                          const SizedBox(width: 4),
-                          Text(
-                            widget.isArabic ? 'اسأل فاهم عن الدرس' : 'Ask Fahim AI',
-                            style: const TextStyle(color: Color(0xFF6C5CE7), fontSize: 11, fontWeight: FontWeight.bold),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
                 ],
               ),
             ],

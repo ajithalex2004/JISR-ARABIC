@@ -901,6 +901,14 @@ export const api = {
     return jsonOrThrow(res);
   },
 
+  /** Approve several textbook pages at once (each checked against its scan). */
+  async teacherReviewPages(pages: { edition_id: string; pdf_page: number }[], note: string) {
+    const res = await authenticatedFetch(`${API_BASE}/api/admin/pages/teacher-review`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pages, note }),
+    });
+    return jsonOrThrow(res);
+  },
+
   /** A teacher's sign-off that a version's Arabic, meanings and examples were checked. */
   async teacherReviewLessonVersion(lessonId: string, versionId: string, note: string) {
     const res = await authenticatedFetch(`${API_BASE}/api/admin/lessons/${encodeURIComponent(lessonId)}/versions/${encodeURIComponent(versionId)}/teacher-review`, {

@@ -779,6 +779,37 @@ def teacher_review_page(edition_id: str, pdf_page: int, req: PageReviewRequest, 
                               corrected_text=req.corrected_text)
 
 
+class PageRef(BaseModel):
+    edition_id: str
+    pdf_page: int
+
+
+class BulkPageReviewRequest(BaseModel):
+    pages: List[PageRef]
+    note: Optional[str] = None
+
+
+@router.post('/pages/teacher-review')
+def teacher_review_pages(req: BulkPageReviewRequest, db: Session = Depends(get_db),
+                         actor: Principal = Depends(get_current_user)):
+    """Approve several pages at once (each checked against its scan), as one teacher sign-off each."""
+    require_roles(actor, ('admin', 'tutor'))
+    from backend.errors import ApplicationError
+    from backend.modules.curriculum.page_review import mark_page_reviewed
+    if not req.pages:
+        raise HTTPException(status_code=400, detail='Choose at least one page')
+    if len(req.pages) > 500:
+        raise HTTPException(status_code=400, detail='Approve at most 500 pages at a time')
+    approved, missing = 0, []
+    for ref in req.pages:
+        try:
+            mark_page_reviewed(db, ref.edition_id, ref.pdf_page, actor_id=actor.id, note=req.note or "")
+            approved += 1
+        except ApplicationError:
+            missing.append({"edition_id": ref.edition_id, "pdf_page": ref.pdf_page})
+    return {"success": True, "approved": approved, "missing": missing}
+
+
 @router.get('/word-glosses')
 def word_gloss_queue(status: str = 'pending', q: str = '', limit: int = 50, offset: int = 0,
                      db: Session = Depends(get_db), actor: Principal = Depends(get_current_user)):

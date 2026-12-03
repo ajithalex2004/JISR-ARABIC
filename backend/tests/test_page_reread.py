@@ -144,6 +144,9 @@ class RereadTests(unittest.TestCase):
                     self.assertEqual(listed["pages"], 2)
                     client.post("/api/admin/page-reread/run-listed", json={"include_checked": True})
                     self.assertEqual([p for _, p in start.call_args.args[0]], [8, 9, 10])
+                    client.post("/api/admin/page-reread/run-listed", json={"pages": [
+                        {"edition_id": "moe_gr3_vol1_2023", "pdf_page": 10}, {"edition_id": "moe_gr3_vol1_2023", "pdf_page": 8}]})
+                    self.assertEqual(start.call_args.args[0], [("moe_gr3_vol1_2023", 10), ("moe_gr3_vol1_2023", 8)])
                 self.assertEqual(client.get("/api/admin/page-reread/moe_gr3_vol1_2023/99").status_code, 404)
                 bulk = client.post("/api/admin/pages/teacher-review", json={"pages": [
                     {"edition_id": "moe_gr3_vol1_2023", "pdf_page": 9}, {"edition_id": "moe_gr3_vol1_2023", "pdf_page": 99}],

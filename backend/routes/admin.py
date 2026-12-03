@@ -692,6 +692,9 @@ class PageRereadBulk(BaseModel):
     outcome: Optional[str] = None
     free_only: bool = False
     include_checked: bool = False
+    # Exactly these pages (ticked on the screen) instead of the filters; ticked teacher-checked
+    # pages are included, the admin chose them.
+    pages: Optional[List[dict]] = None
 
 
 @router.post('/page-reread/run-listed')
@@ -703,9 +706,17 @@ def page_reread_run_listed(req: PageRereadBulk, db: Session = Depends(get_db),
     require_roles(actor, ('admin',))
     from backend.database import SessionLocal
     from backend.modules.curriculum.page_reread import list_pages, start_run
-    rows = list_pages(db, edition_id=req.edition_id, outcome=req.outcome, free_only=req.free_only, limit=1000)
-    pages = [(p["edition_id"], p["pdf_page"]) for p in rows
-             if req.include_checked or p["outcome"] != "teacher_checked"]
+    if req.pages is not None:
+        if len(req.pages) > 1000:
+            raise HTTPException(status_code=400, detail='Re-read at most 1000 pages at a time')
+        try:
+            pages = [(str(p["edition_id"]), int(p["pdf_page"])) for p in req.pages]
+        except (KeyError, TypeError, ValueError):
+            raise HTTPException(status_code=400, detail='Each page needs edition_id and pdf_page')
+    else:
+        rows = list_pages(db, edition_id=req.edition_id, outcome=req.outcome, free_only=req.free_only, limit=1000)
+        pages = [(p["edition_id"], p["pdf_page"]) for p in rows
+                 if req.include_checked or p["outcome"] != "teacher_checked"]
     if not pages:
         return {"success": True, "started": False, "pages": 0}
     if not start_run(pages, SessionLocal):

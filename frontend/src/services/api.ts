@@ -235,7 +235,7 @@ export const api = {
     return res.json();
   },
   /** Re-read every page the screen lists now (same filters), in the background. */
-  async adminPageRereadRunListed(body: { edition_id?: string; outcome?: string; free_only?: boolean; include_checked?: boolean }) {
+  async adminPageRereadRunListed(body: { edition_id?: string; outcome?: string; free_only?: boolean; include_checked?: boolean; pages?: { edition_id: string; pdf_page: number }[] }) {
     const res = await authenticatedFetch(`${API_BASE}/api/admin/page-reread/run-listed`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     });

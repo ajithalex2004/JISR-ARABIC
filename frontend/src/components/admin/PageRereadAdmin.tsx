@@ -42,12 +42,16 @@ export function PageRereadAdmin() {
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
   const [includeChecked, setIncludeChecked] = useState(false);
+  // Pages ticked for approving together (key: edition|page).
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const keyOf = (p: { edition_id: string; pdf_page: number }) => `${p.edition_id}|${p.pdf_page}`;
   const [run, setRun] = useState<{ running?: boolean; total?: number; done?: number; counts?: Record<string, number>; paused?: string } | null>(null);
 
   const loadSummary = useCallback(() => {
     api.adminPageRereadStatus().then(setStatus).catch((e: Error) => setError(e.message));
     api.adminPageRereadBooks().then((r) => setBooks(r.books || [])).catch(() => undefined);
   }, []);
+  useEffect(() => setSelected(new Set()), [edition, outcome, freeOnly]);
   const loadPages = useCallback(() => {
     api.adminPageRereadPages({ edition_id: edition, outcome, free_only: freeOnly })
       .then((r) => setPages(r.pages || [])).catch((e: Error) => setError(e.message));
@@ -72,6 +76,32 @@ export function PageRereadAdmin() {
   }, [run?.running, loadSummary, loadPages]);
 
   const checkedListed = pages.filter((p) => p.outcome === 'teacher_checked').length;
+  const approvable = pages.filter((p) => p.outcome !== 'teacher_checked');
+  const selectedPages = approvable.filter((p) => selected.has(keyOf(p)));
+  const allSelected = approvable.length > 0 && selectedPages.length === approvable.length;
+  const toggle = (p: PageRow) => setSelected((prev) => {
+    const next = new Set(prev);
+    const k = keyOf(p);
+    if (next.has(k)) next.delete(k); else next.add(k);
+    return next;
+  });
+  const approveSelected = async () => {
+    if (!selectedPages.length) return;
+    if (!window.confirm(`Approve ${selectedPages.length} page${selectedPages.length === 1 ? '' : 's'}? Only approve pages whose text you have checked against the scan: approved pages are not re-read automatically.`)) return;
+    setBusy('ApproveMany'); setError(''); setNote('');
+    try {
+      const r = await api.teacherReviewPages(selectedPages.map((p) => ({ edition_id: p.edition_id, pdf_page: p.pdf_page })),
+        'Checked against the scan (page re-reading)');
+      setNote(`Approved ${r.approved} page${r.approved === 1 ? '' : 's'}.` + (r.missing?.length ? ` ${r.missing.length} could not be found.` : ''));
+      setSelected(new Set());
+      loadSummary(); loadPages();
+      if (open) setOpen(await api.adminPageRereadPage(open.edition_id, open.pdf_page));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Approving failed');
+    } finally {
+      setBusy('');
+    }
+  };
   const toRun = includeChecked ? pages.length : pages.length - checkedListed;
   const runListed = async () => {
     if (!toRun) return;
@@ -168,14 +198,32 @@ export function PageRereadAdmin() {
       </span> : null}
     </div>
 
+    {approvable.length > 0 && <div className="flex flex-wrap items-center gap-3 text-sm border border-sky-200 bg-sky-50 p-3">
+      <label className="flex items-center gap-2 font-semibold">
+        <input type="checkbox" checked={allSelected}
+          onChange={() => setSelected(allSelected ? new Set() : new Set(approvable.map(keyOf)))} />
+        Select all {approvable.length} page{approvable.length === 1 ? '' : 's'} not yet approved
+      </label>
+      <button type="button" onClick={approveSelected} disabled={!!busy || !selectedPages.length}
+        className="px-3 py-1.5 font-bold bg-sky-800 text-white disabled:opacity-50">
+        {busy === 'ApproveMany' ? 'Approving…' : `Approve ${selectedPages.length} selected (matches scan)`}
+      </button>
+      {selectedPages.length > 0 && <button type="button" onClick={() => setSelected(new Set())} className="text-sky-900 underline">Clear</button>}
+    </div>}
+    {note && !open && <p role="status" className="text-sm text-emerald-800">{note}</p>}
+
     <div className="grid gap-4 lg:grid-cols-[18rem_1fr]">
       <ul className="border border-slate-200 max-h-[36rem] overflow-y-auto divide-y divide-slate-100 text-sm" aria-label="Pages">
         {pages.length === 0 && <li className="p-3 text-slate-500">No pages match.</li>}
         {pages.map((p) => {
           const active = open?.edition_id === p.edition_id && open?.pdf_page === p.pdf_page;
-          return <li key={`${p.edition_id}-${p.pdf_page}`}>
-            <button type="button" onClick={() => openPage(p)}
-              className={`w-full text-left px-3 py-2 ${active ? 'bg-emerald-50' : 'hover:bg-slate-50'}`}>
+          const canTick = p.outcome !== 'teacher_checked';
+          return <li key={`${p.edition_id}-${p.pdf_page}`} className={`flex items-start ${active ? 'bg-emerald-50' : 'hover:bg-slate-50'}`}>
+            <span className="pl-3 pt-3 w-8 shrink-0">
+              {canTick && <input type="checkbox" checked={selected.has(keyOf(p))} onChange={() => toggle(p)}
+                aria-label={`Select ${bookName(p.edition_id)} page ${p.printed_page}`} />}
+            </span>
+            <button type="button" onClick={() => openPage(p)} className="flex-1 text-left px-2 py-2">
               <div className="font-semibold text-slate-900">{bookName(p.edition_id)} · page {p.printed_page}</div>
               <span className={`inline-block mt-0.5 px-1.5 text-[11px] font-semibold ${TONE[p.outcome]}`}>{LABELS[p.outcome]}</span>
             </button>

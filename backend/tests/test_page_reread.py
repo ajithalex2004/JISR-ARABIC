@@ -145,6 +145,12 @@ class RereadTests(unittest.TestCase):
                     client.post("/api/admin/page-reread/run-listed", json={"include_checked": True})
                     self.assertEqual([p for _, p in start.call_args.args[0]], [8, 9, 10])
                 self.assertEqual(client.get("/api/admin/page-reread/moe_gr3_vol1_2023/99").status_code, 404)
+                bulk = client.post("/api/admin/pages/teacher-review", json={"pages": [
+                    {"edition_id": "moe_gr3_vol1_2023", "pdf_page": 9}, {"edition_id": "moe_gr3_vol1_2023", "pdf_page": 99}],
+                    "note": "Checked against the scan"}).json()
+                self.assertEqual((bulk["approved"], bulk["missing"]), (1, [{"edition_id": "moe_gr3_vol1_2023", "pdf_page": 99}]))
+                self.assertEqual(self.page(9).review_status, "reviewed")
+                self.assertEqual(client.post("/api/admin/pages/teacher-review", json={"pages": []}).status_code, 400)
                 self.assertTrue(client.post("/api/admin/page-reread/moe_gr3_vol1_2023/8/restore").json()["success"])
                 self.assertEqual(client.get("/api/admin/page-reread/moe_gr3_vol1_2023/8").json()["text"], OLD)
                 app.dependency_overrides[get_current_user] = lambda: Principal(id="p1", email="p@test.local", role="parent", is_verified=True)

@@ -603,7 +603,7 @@ export const TextbookReader: React.FC<TextbookReaderProps> = ({
                     <span role="note"
                       className="hint-flash inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border-2 border-amber-500 text-xs sm:text-sm font-black font-sans leading-snug max-w-[22rem]">
                       <Volume2 className="w-4 h-4 shrink-0" />
-                      <span>Click any word for Pronunciation, its Grammar and How to Split &amp; How to Write it</span>
+                      <span>Click any word for Pronunciation, Grammar and How to Split &amp; Write it</span>
                     </span>
                   </div>
 

@@ -12,6 +12,8 @@ reading order, without the margin notice, keeping the printed vowel marks).
     the page keeps its text and is marked "kept".
   * The scheduler runs batch() every few minutes, earliest pages of every book first (so each
     book's first chapter, the free one, is done first), until every page has been read once.
+  * A page that came out "failed" or "kept" is read once more automatically (fixes since may
+    let it through); after that retry it is left for an admin.
 """
 import datetime
 import logging
@@ -52,6 +54,8 @@ def reread_page(db: Session, page) -> str:
     from backend.modules.curriculum.page_ocr import (drop_copyright_notice, has_readable_reading, has_usable_text,
                                                      transcribe_page_image)
     now = datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
+    if page.reread_at is not None and page.reread_status in RETRY_OUTCOMES:
+        page.reread_retried_at = now          # this is its retry (automatic or from the admin screen)
     image = page_image(page.book_edition_id, page.pdf_page)
     if image is None:
         outcome = "no_image"
@@ -78,10 +82,16 @@ def reread_page(db: Session, page) -> str:
     return outcome
 
 
+RETRY_OUTCOMES = ("failed", "kept")
+
+
 def pending(db: Session):
+    """Pages still to read: never read yet, or Failed / Kept and not yet retried once."""
     from backend.models import ScannedPage
+    never_read = ScannedPage.reread_at.is_(None)
+    retry_due = ScannedPage.reread_status.in_(RETRY_OUTCOMES) & ScannedPage.reread_retried_at.is_(None)
     return db.query(ScannedPage).filter(
-        ScannedPage.reread_at.is_(None),
+        never_read | retry_due,
         (ScannedPage.review_status.is_(None)) | (ScannedPage.review_status != "reviewed"),
     )
 
@@ -105,7 +115,10 @@ def batch(db: Session, *, max_pages: int = 15, budget_s: float = 240.0) -> dict:
         except Exception as exc:  # one bad page must not stop the rest
             db.rollback()
             logger.warning("page re-read failed for %s p%s: %s", page.book_edition_id, page.pdf_page, exc)
-            page.reread_status, page.reread_at = "failed", datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
+            now = datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
+            if page.reread_at is not None:    # it was already read once: this was its retry
+                page.reread_retried_at = now
+            page.reread_status, page.reread_at = "failed", now
             db.commit()
             outcome = "failed"
         counts[outcome] = counts.get(outcome, 0) + 1

@@ -405,6 +405,8 @@ class ScannedPage(Base):
     ocr_text_original = Column(Text, nullable=True)
     reread_at = Column(DateTime, nullable=True)
     reread_status = Column(String(20), nullable=True)   # replaced | kept | no_image | failed
+    # When a Failed / Kept page was read once more by the automatic retry (it is retried once).
+    reread_retried_at = Column(DateTime, nullable=True)
 
 
 class VowelledLine(Base):

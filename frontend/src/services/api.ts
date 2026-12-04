@@ -71,6 +71,9 @@ export async function authenticatedFetch(input: RequestInfo | URL, init: Request
       const data = await res.clone().json();
       if (data?.detail) message = data.detail;
     } catch {}
+    // A visitor who isn't signed in gets a plain request to sign in, not the server's
+    // technical wording ("Missing or invalid authentication token").
+    if (res.status === 401 && !token) message = 'Please sign in or create a free account to use this.';
     window.dispatchEvent(new CustomEvent('fahim:access-denied', { detail: { status: res.status, message } }));
     throw new Error(message);
   }

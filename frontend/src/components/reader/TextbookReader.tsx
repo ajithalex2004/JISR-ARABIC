@@ -18,6 +18,9 @@ interface TextbookReaderProps {
   onSelectGrade?: (grade: number) => void;
 }
 
+// Who may have a model answer written for a question (POST /api/admin/solve-question).
+const ANSWER_WRITERS = ['admin', 'school_admin', 'tutor'];
+
 const splitLines = (text: string) => text.split('\n').map(l => l.trim()).filter(Boolean);
 const isExampleLine = (line: string) => /^مِ?ث[َ]?ا[َ]?ل/.test(line);
 
@@ -29,6 +32,7 @@ export const TextbookReader: React.FC<TextbookReaderProps> = ({
   initialPage,
   onSelectGrade
 }) => {
+  const canWriteAnswers = ANSWER_WRITERS.includes(user?.role || '');
   const availableGrades = useMemo(() => {
     if (user?.role === 'admin') {
       return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -613,10 +617,10 @@ export const TextbookReader: React.FC<TextbookReaderProps> = ({
                         pageData?.model_answers?.[pIdx] ||
                         pageData?.model_answers?.[String(pIdx)] ||
                         dynamicAnswers[pIdx];
-                      const isQuestion =
-                        p.includes('؟') ||
-                        p.includes('?') ||
-                        !!(pageData?.model_answers?.[pIdx] || pageData?.model_answers?.[String(pIdx)]);
+                      // "Show Model Answer" appears when the page has a saved answer for this question, or
+                      // for staff, who can have one written (the server only writes them for teachers and
+                      // admins: for anyone else the button only led to a sign-in / access error).
+                      const isQuestion = !!modelAnswer || (canWriteAnswers && (p.includes('؟') || p.includes('?')));
                       // Lines the page printed separately (e.g. a word card: word / meaning / example)
                       const arLines = splitLines(p);
                       const enLines = splitLines(pageData?.paragraphs_en?.[pIdx] || '');

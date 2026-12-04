@@ -117,6 +117,29 @@ class RereadTests(unittest.TestCase):
             self.assertEqual(page_reread.reread_now(self.db, "moe_gr3_vol1_2023", 8), "replaced")
         self.assertEqual(self.page(8).ocr_text_ar, reading)
 
+    def test_failed_and_kept_pages_are_retried_once(self):
+        with patch("backend.modules.curriculum.page_ocr.transcribe_page_image", return_value=None):
+            page_reread.batch(self.db)                     # both pages come out Failed
+        self.assertEqual({self.page(8).reread_status, self.page(9).reread_status}, {"failed"})
+        self.assertEqual(page_reread.pending(self.db).count(), 2)   # due for their one retry
+        with patch("backend.modules.curriculum.page_ocr.transcribe_page_image", return_value=NEW):
+            page_reread.batch(self.db, max_pages=1)        # page 8 succeeds on its retry
+        self.assertEqual((self.page(8).reread_status, self.page(8).ocr_text_ar), ("replaced", NEW))
+        with patch("backend.modules.curriculum.page_ocr.transcribe_page_image", return_value=None):
+            result = page_reread.batch(self.db)            # page 9 fails again ...
+        self.assertEqual((self.page(9).reread_status, result["remaining"]), ("failed", 0))   # ... and is left alone
+        self.assertIsNotNone(self.page(9).reread_retried_at)
+
+    def test_a_crash_on_the_retry_still_counts_as_the_retry(self):
+        with patch("backend.modules.curriculum.page_ocr.transcribe_page_image", return_value=None):
+            page_reread.batch(self.db, max_pages=1)
+        with patch("backend.modules.curriculum.page_ocr.transcribe_page_image", side_effect=RuntimeError("boom")):
+            page_reread.batch(self.db, max_pages=1)
+        page = self.page(8)
+        self.assertEqual(page.reread_status, "failed")
+        self.assertIsNotNone(page.reread_retried_at)       # not retried on every run
+        self.assertEqual([p.pdf_page for p in page_reread.pending(self.db)], [9])
+
     def test_admin_screen_endpoints(self):
         from fastapi.testclient import TestClient
         from backend.api.dependencies import get_current_user

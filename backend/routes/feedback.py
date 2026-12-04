@@ -1,7 +1,7 @@
 import uuid
 import datetime
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -17,6 +17,7 @@ router = APIRouter(prefix="/api/feedback", tags=["feedback"])
 @router.post("", response_model=UserFeedbackResponse)
 def submit_feedback(
     payload: UserFeedbackCreate,
+    background: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: Optional[Principal] = Depends(get_optional_user),
 ):
@@ -44,6 +45,13 @@ def submit_feedback(
     )
     db.add(feedback)
     db.commit()
+
+    # Email the team after the reply has gone back, so sending never slows the parent down.
+    from types import SimpleNamespace
+    from backend.modules import feedback_alerts
+    background.add_task(feedback_alerts.notify, SimpleNamespace(
+        category=feedback.category, comment=feedback.comment, page=feedback.page, grade=feedback.grade,
+        contact_email=feedback.contact_email, created_at=feedback.created_at))
 
     return UserFeedbackResponse(
         success=True,

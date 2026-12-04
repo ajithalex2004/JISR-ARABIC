@@ -14,6 +14,7 @@ import { WordMatchReview } from './components/admin/WordMatchReview';
 import { AuthModal } from './components/auth/AuthModal';
 import { PaywallModal } from './components/payment/PaywallModal';
 import { WordSplitModal } from './components/learning/WordSplitModal';
+import { FeedbackDialog } from './components/feedback/FeedbackDialog';
 import { UpgradeCard, UpgradeProvider, UpgradeRequest } from './components/payment/UpgradeCard';
 import { trackClicked } from './services/upgradeTracking';
 import { AskFahimModal } from './components/ai/AskFahimModal';
@@ -676,6 +677,10 @@ export function App() {
       />
 
       <WordSplitModal onOpenFoundation={() => selectView('foundation')} />
+      {/* Feedback button and window: on every screen, for everyone (visitors too) */}
+      <FeedbackDialog page={currentView} signedIn={!!user}
+        childId={user && activeChild?.id && activeChild.id !== 'admin_supervisor' ? activeChild.id : undefined}
+        grade={appGrade} />
 
       <ArabicSetupModal isOpen={isArabicSetupOpen && !isAuthOpen && !isOnboardingOpen} onClose={() => setIsArabicSetupOpen(false)} />
 

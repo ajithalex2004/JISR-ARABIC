@@ -74,8 +74,10 @@ async def distributed_rate_limit(request: Request, call_next):
         or path.startswith("/api/curriculum/page-alignments/")
     # Upgrade prompts shown/clicked and certificate checks: public, so capped per IP.
     is_tracking = path == "/api/payments/upgrade-event" or path.startswith("/api/modules/foundation/certificates/verify/")
+    # Feedback can be sent by visitors too: a small per-IP budget keeps it from being flooded.
+    is_feedback = path == "/api/feedback" and request.method == "POST"
 
-    if is_auth_checkout or is_heavy_ai_audio or is_word_gloss or is_tracking:
+    if is_auth_checkout or is_heavy_ai_audio or is_word_gloss or is_tracking or is_feedback:
         client_ip = _extract_real_client_ip(request)
 
         if is_auth_checkout:
@@ -84,6 +86,8 @@ async def distributed_rate_limit(request: Request, call_next):
             limit = 120
         elif is_tracking:
             limit = 60
+        elif is_feedback:
+            limit = 10
         else:
             limit = 30  # Max 30 requests/minute for heavy AI & TTS endpoints per IP
 

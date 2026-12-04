@@ -4,6 +4,7 @@ import {
   Target, Trophy, User as UserIcon, LogOut,
   ChevronRight, CheckCircle, ShieldCheck, Settings, GitFork, Link2, Lock, Blocks
 } from 'lucide-react';
+import { BetaTag } from '../feedback/BetaTag';
 import { User, ChildProfile } from '../../types';
 
 interface SidebarProps {
@@ -186,6 +187,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <div className="flex items-baseline gap-2">
                 <span className="text-2xl font-black tracking-tight text-[#58337E] font-sans">JISR</span>
                 <span className="text-xl font-bold font-arabic text-[#10B981]">جِــسْـــر</span>
+                <BetaTag />
               </div>
               <p className="text-[11px] text-slate-500 font-medium tracking-wide">
                 CBSE Arabic Platform

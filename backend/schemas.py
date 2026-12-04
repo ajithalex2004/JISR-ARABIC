@@ -695,8 +695,9 @@ class UserFeedbackCreate(BaseModel):
     category: str = "general"
     comment: str
     contact_email: Optional[str] = None
-    grade: Optional[int] = 5
+    grade: Optional[int] = None
     child_id: Optional[str] = None
+    page: Optional[str] = None
 
 
 class UserFeedbackResponse(BaseModel):

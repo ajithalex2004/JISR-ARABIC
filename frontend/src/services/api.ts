@@ -1136,6 +1136,25 @@ export const api = {
   },
 
   /** Foundation to Basic Arabic: stages A-D with their lessons, activities and quizzes. */
+  /** Feedback from the Feedback button (visitors too). */
+  async sendFeedback(body: { comment: string; category: string; page: string; child_id?: string; grade?: number; contact_email?: string }) {
+    const res = await authenticatedFetch(`${API_BASE}/api/feedback`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    return jsonOrThrow(res);
+  },
+  /** Admin: feedback sent from the app, newest first. */
+  async adminFeedback(status: '' | 'new' | 'fixed') {
+    const res = await authenticatedFetch(`${API_BASE}/api/feedback?limit=200${status ? `&status=${status}` : ''}`);
+    return jsonOrThrow(res);
+  },
+  async adminFeedbackStatus(id: string, status: 'new' | 'fixed') {
+    const res = await authenticatedFetch(`${API_BASE}/api/feedback/${encodeURIComponent(id)}/status`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }),
+    });
+    return jsonOrThrow(res);
+  },
+
   async getFoundation() {
     const res = await authenticatedFetch(`${API_BASE}/api/modules/foundation`);
     return jsonOrThrow(res);

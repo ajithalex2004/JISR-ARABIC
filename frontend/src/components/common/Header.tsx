@@ -3,6 +3,7 @@ import {
   User as UserIcon,
   LogOut, CheckCircle, ChevronDown, Plus, Users, Compass, Menu
 } from 'lucide-react';
+import { BetaTag } from '../feedback/BetaTag';
 import { User, ChildProfile } from '../../types';
 import { ArabicWordSpans } from '../audio/ArabicWordSpans';
 import { ArabEnglishToggleSwitch } from './ArabEnglishToggleSwitch';
@@ -117,6 +118,7 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="lg:hidden flex items-center gap-2">
             <img src="/logo.svg" alt="JISR" className="w-7 h-7 rounded-lg shadow-xs object-cover" />
             <span className="font-black text-[#58337E] text-sm">JISR · <span className="text-[#10B981] font-arabic">جسر</span></span>
+            <BetaTag />
           </div>
 
 

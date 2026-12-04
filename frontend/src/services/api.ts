@@ -1143,6 +1143,22 @@ export const api = {
     });
     return jsonOrThrow(res);
   },
+  /** Admin: saved English of textbook lines (search by Arabic or English). */
+  async adminTranslations(q: string, source: '' | 'teacher' | 'machine', offset = 0) {
+    const params = new URLSearchParams({ q, source, limit: '50', offset: String(offset) });
+    const res = await authenticatedFetch(`${API_BASE}/api/admin/translations?${params}`);
+    return jsonOrThrow(res);
+  },
+  async adminCorrectTranslation(key: string, english: string) {
+    const res = await authenticatedFetch(`${API_BASE}/api/admin/translations/${encodeURIComponent(key)}`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ english }),
+    });
+    return jsonOrThrow(res);
+  },
+  async adminUndoTranslation(key: string) {
+    const res = await authenticatedFetch(`${API_BASE}/api/admin/translations/${encodeURIComponent(key)}/undo`, { method: 'POST' });
+    return jsonOrThrow(res);
+  },
   /** Admin: feedback sent from the app, newest first. */
   async adminFeedback(status: '' | 'new' | 'fixed') {
     const res = await authenticatedFetch(`${API_BASE}/api/feedback?limit=200${status ? `&status=${status}` : ''}`);

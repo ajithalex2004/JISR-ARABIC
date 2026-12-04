@@ -409,6 +409,27 @@ class ScannedPage(Base):
     reread_retried_at = Column(DateTime, nullable=True)
 
 
+class LineTranslation(Base):
+    """The English for one textbook line, kept for good (no more re-translating every month).
+
+    Machine translations record the translation rule that made them (`rule`): when the rule
+    improves, lines made under an older one are translated again once. A teacher's correction
+    (source "teacher") is never overwritten.
+    """
+    __tablename__ = "line_translations"
+
+    key = Column(String(64), primary_key=True)        # sha256 of the Arabic line
+    arabic = Column(Text, nullable=False)
+    english = Column(Text, nullable=False)
+    source = Column(String(20), nullable=False, default="ai")   # ai | web | teacher
+    rule = Column(String(20), nullable=True)          # translation rule version (machine rows)
+    machine_english = Column(Text, nullable=True)     # what the machine gave, kept when a teacher corrects it
+    corrected_by = Column(String(36), nullable=True)
+    corrected_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow)
+
+
 class VowelledLine(Base):
     """A textbook line with its vowel marks (tashkeel) added by the AI.
 

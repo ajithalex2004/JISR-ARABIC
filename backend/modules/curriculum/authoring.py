@@ -1,4 +1,5 @@
 """Application operations; callers provide explicit database sessions and actors."""
+import logging
 import os
 import json
 import hashlib
@@ -14,6 +15,8 @@ from backend.errors import ApplicationError
 from backend.config import content_root
 from backend.redis_client import invalidate_lesson_cache
 import re
+
+logger = logging.getLogger("fahim.curriculum")
 
 ARABIC_RE = re.compile(r"[\u0600-\u06ff]")
 
@@ -124,8 +127,9 @@ def _translate_ar_to_en(text_ar: str) -> str:
             if data and isinstance(data, list) and len(data) > 0 and isinstance(data[0], list):
                 res = "".join(seg[0] for seg in data[0] if seg and len(seg) > 0 and seg[0])
                 if res.strip():
-                    _store_translation(cleaned, res.strip())
-                    return res.strip()
+                    english = as_instruction(cleaned, res.strip())
+                    _store_translation(cleaned, english)
+                    return english
     except Exception:
         pass
 
@@ -138,8 +142,9 @@ def _translate_ar_to_en(text_ar: str) -> str:
             data = json.loads(resp.read().decode("utf-8"))
             res = data.get("responseData", {}).get("translatedText", "")
             if res and not str(res).startswith("MYMEMORY WARNING:") and res != cleaned:
-                _store_translation(cleaned, res.strip())
-                return res.strip()
+                english = as_instruction(cleaned, res.strip())
+                _store_translation(cleaned, english)
+                return english
     except Exception:
         pass
 
@@ -147,10 +152,10 @@ def _translate_ar_to_en(text_ar: str) -> str:
     return ""
 
 
-# v3: instructions to the pupil are phrased as commands ("Look at…"), not "I look at…", also after
-# a time phrase ("Before listening, look at…").
-_TRANSLATION_KEY = "translation:ar-en:v3:"
-_TRANSLATION_TTL = 30 * 24 * 3600
+# The translation rule: saved machine translations made under an older rule are translated again
+# once. v3: instructions to the pupil are phrased as commands ("Look at…", "Before listening, look
+# at…"), not "I look at…". Bump it whenever the rule changes.
+TRANSLATION_RULE = "v3"
 _AI_TRANSLATION_BATCH = 40
 _AI_TRANSLATION_SYSTEM = (
     "You translate lines of a UAE school Arabic textbook (Ministry of Education, CBSE Arabic) into clear, "
@@ -237,31 +242,69 @@ def as_instruction(arabic: str, english: str) -> str:
 
 
 def _translation_key(line: str) -> str:
+    """Database key of a line's translation (sha256 of the Arabic)."""
     import hashlib
-    return _TRANSLATION_KEY + hashlib.sha1(line.encode("utf-8")).hexdigest()
+    return hashlib.sha256(line.encode("utf-8")).hexdigest()
+
+
+def _translation_db():
+    """A database session for the saved translations (tests replace this)."""
+    from backend.database import SessionLocal
+    return SessionLocal()
 
 
 def _cached_translation(line: str) -> str:
+    """The saved English for a line: a teacher's correction always; a machine translation while it
+    was made under the current rule (TRANSLATION_RULE); "" when it must be translated (again)."""
     if line in _TRANSLATION_CACHE:
         return _TRANSLATION_CACHE[line]
-    from backend.redis_client import cache_get
+    from backend.models import LineTranslation
     try:
-        found = cache_get(_translation_key(line))
-    except Exception:
-        found = None
-    if isinstance(found, str) and found:
-        _TRANSLATION_CACHE[line] = found
-        return found
-    return ""
+        db = _translation_db()
+        try:
+            row = db.get(LineTranslation, _translation_key(line))
+        finally:
+            db.close()
+    except Exception as exc:
+        logger.warning("Saved translation could not be read: %s", exc)
+        return ""
+    if row is None or not row.english or (row.source != "teacher" and row.rule != TRANSLATION_RULE):
+        return ""
+    _TRANSLATION_CACHE[line] = row.english
+    return row.english
 
 
-def _store_translation(line: str, english: str) -> None:
+def _store_translation(line: str, english: str, source: str = "web") -> None:
+    """Save a machine translation for good (never over a teacher's correction)."""
+    import datetime as _dt
+    from backend.models import LineTranslation
+    if not line or not english:
+        return
+    try:
+        db = _translation_db()
+        try:
+            key = _translation_key(line)
+            row = db.get(LineTranslation, key)
+            if row is not None and row.source == "teacher":
+                _TRANSLATION_CACHE[line] = row.english
+                return
+            now = _dt.datetime.now(_dt.UTC).replace(tzinfo=None)
+            if row is None:
+                db.add(LineTranslation(key=key, arabic=line, english=english, source=source,
+                                       rule=TRANSLATION_RULE, created_at=now, updated_at=now))
+            else:
+                row.english, row.source, row.rule, row.updated_at = english, source, TRANSLATION_RULE, now
+            db.commit()
+        finally:
+            db.close()
+    except Exception as exc:
+        logger.warning("Translation could not be saved: %s", exc)
     _TRANSLATION_CACHE[line] = english
-    from backend.redis_client import cache_set
-    try:
-        cache_set(_translation_key(line), english, ttl_seconds=_TRANSLATION_TTL)
-    except Exception:
-        pass
+
+
+def forget_cached_translation(line: str) -> None:
+    """Drop a line from the in-memory copy (after a teacher edits it)."""
+    _TRANSLATION_CACHE.pop(line, None)
 
 
 def _translate_lines_ai(lines: list[str]) -> dict:
@@ -368,13 +411,14 @@ def translate_paragraphs(paragraphs: list[str]) -> list[str]:
     for ar, en in _translate_lines_ai([line for line in unique if not known[line]]).items():
         en = as_instruction(ar, en)
         known[ar] = en
-        _store_translation(ar, en)
+        _store_translation(ar, en, source="ai")
     missing = [line for lines in split for line in lines if not known.get(line)]
     if missing:
         with ThreadPoolExecutor(max_workers=min(8, len(missing))) as pool:
             for ar, en in zip(missing, pool.map(_translate_ar_to_en, missing)):
                 if en:
                     known[ar] = as_instruction(ar, en)
+                    _store_translation(ar, known[ar], source="web")
     english = []
     for lines in split:
         found = [known.get(line, "") for line in lines]

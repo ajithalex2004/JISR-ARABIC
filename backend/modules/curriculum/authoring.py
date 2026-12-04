@@ -424,8 +424,76 @@ def get_ocr_page(pdf_page: int, edition_id: str | None = None, db: Session | Non
     return page
 
 
+# A stored page whose text was read from its scan (re-read, read at upload) or that a teacher
+# checked. Such a page is shown as read, even where hand-written page text exists (Classes 5-8,
+# Term 1, Chapter 1): that text can differ from the printed page.
+_READ_FROM_SCAN = ("replaced", "at_upload")
+_READ_STATUSES = ("ai_reread", "ai_ocr")
+
+
+def _scan_reading(pdf_page: int, edition_id: str | None, db: Session | None):
+    if db is None or not edition_id:
+        return None
+    from backend.models import ScannedPage
+    page = db.query(ScannedPage).filter(ScannedPage.book_edition_id == edition_id,
+                                        ScannedPage.pdf_page == pdf_page).first()
+    if page is None or not (page.ocr_text_ar or "").strip():
+        return None
+    teacher_checked = page.review_status == "reviewed" and bool(page.reviewed_by)
+    if page.reread_status in _READ_FROM_SCAN or page.review_status in _READ_STATUSES or teacher_checked:
+        return page
+    return None
+
+
+def _stored_page(pdf_page: int, edition_id: str | None, db: Session | None):
+    """The page's stored text (ScannedPage) as a reader page, or None when there is none."""
+    if db is None:
+        return None
+    from backend.models import ScannedPage
+    q = db.query(ScannedPage).filter(ScannedPage.pdf_page == pdf_page)
+    if edition_id:
+        q = q.filter(ScannedPage.book_edition_id == edition_id)
+    page_obj = q.first()
+    if page_obj:
+        # Calibrate printed page number
+        calc_printed = page_obj.printed_page or pdf_page
+
+        paras = _clean_ocr_paragraphs(page_obj.ocr_text_ar, calc_printed)
+        paras_en = translate_paragraphs(paras)
+
+        # Derive pedagogical title
+        title_ar = f"صفحة كتاب الوزارة {calc_printed}"
+        title_en = f"CBSE Curriculum Textbook Page {calc_printed}"
+        if paras:
+            first_line = paras[0].strip()
+            if "الدرس:" in first_line or "الوحدة:" in first_line:
+                title_ar = first_line
+                title_en = paras_en[0] if paras_en and paras_en[0] else title_en
+
+        return {
+            "pdf_page": page_obj.pdf_page,
+            "printed_page": calc_printed,
+            "edition_id": page_obj.book_edition_id,
+            "unit": "الوحدة المقررة (Curriculum Unit)",
+            "lesson": f"الصفحة {calc_printed}",
+            "title_ar": title_ar,
+            "title_en": title_en,
+            "paragraphs": paras,
+            "paragraphs_en": paras_en,
+            "ocr_text_ar": page_obj.ocr_text_ar,
+            "confidence": page_obj.confidence or 0.95,
+            "review_status": page_obj.review_status or "ocr_vision_verified",
+            "has_image": True,
+            "is_available": True
+        }
+    return None
+
+
 def _get_ocr_page(pdf_page: int, edition_id: str | None = None, db: Session | None = None):
     """Fetch OCR transcription, image reference, and dual-language translation for a book page."""
+    if _scan_reading(pdf_page, edition_id, db) is not None:
+        # Read from the scan (or teacher-checked): skip the hand-written pages below.
+        return _stored_page(pdf_page, edition_id, db)
     is_gr8 = bool(edition_id and ("gr8" in edition_id.lower() or "grade8" in edition_id.lower() or "grade_8" in edition_id.lower()))
     is_gr7 = bool(edition_id and ("gr7" in edition_id.lower() or "grade7" in edition_id.lower() or "grade_7" in edition_id.lower()))
     is_gr6 = bool(edition_id and ("gr6" in edition_id.lower() or "grade6" in edition_id.lower() or "grade_6" in edition_id.lower()))
@@ -454,44 +522,9 @@ def _get_ocr_page(pdf_page: int, edition_id: str | None = None, db: Session | No
         if pdf_page in TEXTBOOK_PAGES_DATA or str(pdf_page) in TEXTBOOK_PAGES_DATA:
             return get_page_ocr_data(pdf_page, edition_id=edition_id)
 
-    if db is not None:
-        from backend.models import ScannedPage
-        q = db.query(ScannedPage).filter(ScannedPage.pdf_page == pdf_page)
-        if edition_id:
-            q = q.filter(ScannedPage.book_edition_id == edition_id)
-        page_obj = q.first()
-        if page_obj:
-            # Calibrate printed page number
-            calc_printed = page_obj.printed_page or pdf_page
-
-            paras = _clean_ocr_paragraphs(page_obj.ocr_text_ar, calc_printed)
-            paras_en = translate_paragraphs(paras)
-
-            # Derive pedagogical title
-            title_ar = f"صفحة كتاب الوزارة {calc_printed}"
-            title_en = f"CBSE Curriculum Textbook Page {calc_printed}"
-            if paras:
-                first_line = paras[0].strip()
-                if "الدرس:" in first_line or "الوحدة:" in first_line:
-                    title_ar = first_line
-                    title_en = paras_en[0] if paras_en and paras_en[0] else title_en
-
-            return {
-                "pdf_page": page_obj.pdf_page,
-                "printed_page": calc_printed,
-                "edition_id": page_obj.book_edition_id,
-                "unit": "الوحدة المقررة (Curriculum Unit)",
-                "lesson": f"الصفحة {calc_printed}",
-                "title_ar": title_ar,
-                "title_en": title_en,
-                "paragraphs": paras,
-                "paragraphs_en": paras_en,
-                "ocr_text_ar": page_obj.ocr_text_ar,
-                "confidence": page_obj.confidence or 0.95,
-                "review_status": page_obj.review_status or "ocr_vision_verified",
-                "has_image": True,
-                "is_available": True
-            }
+    stored = _stored_page(pdf_page, edition_id, db)
+    if stored is not None:
+        return stored
 
     return get_page_ocr_data(pdf_page, edition_id=edition_id)
 

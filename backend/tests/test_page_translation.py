@@ -4,9 +4,14 @@ import json
 import unittest
 from unittest.mock import patch
 
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
 from backend.ai.gateway import AIResponse
+from backend.database import Base
+from backend.models import LineTranslation
 from backend.modules.curriculum import authoring
-from backend.redis_client import _fallback_cache
 
 PAGE = ["أسأل زملائي عن الإجازة:", "أين كنت؟\nمتى رجعت؟"]
 
@@ -14,7 +19,16 @@ PAGE = ["أسأل زملائي عن الإجازة:", "أين كنت؟\nمتى �
 class PageTranslationTest(unittest.TestCase):
     def setUp(self):
         authoring._TRANSLATION_CACHE.clear()
-        _fallback_cache.clear()
+        self.engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+        Base.metadata.create_all(self.engine)
+        self.Session = sessionmaker(bind=self.engine)
+        self.db_patch = patch.object(authoring, "_translation_db", self.Session)
+        self.db_patch.start()
+
+    def tearDown(self):
+        self.db_patch.stop()
+        authoring._TRANSLATION_CACHE.clear()
+        self.engine.dispose()
 
     def test_ai_translates_the_page_in_one_batch_and_caches_it(self):
         calls = []
@@ -34,7 +48,7 @@ class PageTranslationTest(unittest.TestCase):
             self.assertEqual(first, ["Ask your classmates about the holiday:", "Where were you?\nWhen did you come back?"])
             self.assertEqual(len(calls), 1)
             self.assertEqual(calls[0].feature, "page_translation")
-            # Cached: the page costs nothing the second time, even after a restart (memory cleared).
+            # Saved for good: the page costs nothing the second time, even after a restart (memory cleared).
             authoring._TRANSLATION_CACHE.clear()
             self.assertEqual(authoring.translate_paragraphs(PAGE), first)
             self.assertEqual(len(calls), 1)
@@ -77,8 +91,37 @@ class PageTranslationTest(unittest.TestCase):
                 patch.object(authoring, "_translate_ar_to_en", return_value="I write my name"):
             self.assertEqual(authoring.translate_paragraphs(["أَكْتُبُ اسْمِي"]), ["Write your name"])
 
-    def test_old_saved_translations_are_not_reused(self):
-        self.assertTrue(authoring._translation_key("أكتب").startswith("translation:ar-en:v3:"))
+    def test_translations_are_saved_in_the_database(self):
+        with patch("backend.ai.gateway.available", return_value=False), \
+                patch.object(authoring, "_translate_ar_to_en", return_value="Write your name"):
+            authoring.translate_paragraphs(["أَكْتُبُ اسْمِي"])
+        db = self.Session()
+        row = db.query(LineTranslation).one()
+        self.assertEqual((row.arabic, row.english, row.source, row.rule), ("أَكْتُبُ اسْمِي", "Write your name", "web", authoring.TRANSLATION_RULE))
+        db.close()
+
+    def test_a_translation_from_an_older_rule_is_made_again(self):
+        db = self.Session()
+        db.add(LineTranslation(key=authoring._translation_key("أَكْتُبُ اسْمِي"), arabic="أَكْتُبُ اسْمِي",
+                               english="I write my name", source="ai", rule="v1"))
+        db.commit(); db.close()
+        with patch("backend.ai.gateway.available", return_value=False), \
+                patch.object(authoring, "_translate_ar_to_en", return_value="Write your name"):
+            self.assertEqual(authoring.translate_paragraphs(["أَكْتُبُ اسْمِي"]), ["Write your name"])
+
+    def test_a_teachers_correction_always_wins(self):
+        db = self.Session()
+        db.add(LineTranslation(key=authoring._translation_key("أَكْتُبُ اسْمِي"), arabic="أَكْتُبُ اسْمِي",
+                               english="Write your full name", source="teacher", rule="v1"))
+        db.commit(); db.close()
+        with patch("backend.ai.gateway.available", return_value=True), \
+                patch("backend.ai.gateway.generate", side_effect=AssertionError("no AI needed")), \
+                patch.object(authoring, "_translate_ar_to_en", side_effect=AssertionError("no web needed")):
+            self.assertEqual(authoring.translate_paragraphs(["أَكْتُبُ اسْمِي"]), ["Write your full name"])
+        authoring._store_translation("أَكْتُبُ اسْمِي", "Machine text", source="ai")   # never overwrites it
+        db = self.Session()
+        self.assertEqual(db.query(LineTranslation).one().english, "Write your full name")
+        db.close()
 
 if __name__ == "__main__":
     unittest.main()

@@ -821,6 +821,36 @@ def teacher_review_pages(req: BulkPageReviewRequest, db: Session = Depends(get_d
     return {"success": True, "approved": approved, "missing": missing}
 
 
+class TranslationCorrection(BaseModel):
+    english: str
+
+
+@router.get('/translations')
+def list_translations(q: str = '', source: str = '', limit: int = 50, offset: int = 0,
+                      db: Session = Depends(get_db), actor: Principal = Depends(get_current_user)):
+    """Saved English of textbook lines, searchable by Arabic (marks ignored) or English."""
+    require_roles(actor, ('admin', 'tutor'))
+    from backend.modules.curriculum.translation_admin import search
+    return search(db, q=q, source=source, limit=limit, offset=offset)
+
+
+@router.put('/translations/{key}')
+def correct_translation(key: str, req: TranslationCorrection, db: Session = Depends(get_db),
+                        actor: Principal = Depends(get_current_user)):
+    """A teacher's English for a line: shown from now on, never overwritten by the machine."""
+    require_roles(actor, ('admin', 'tutor'))
+    from backend.modules.curriculum.translation_admin import correct
+    return correct(db, key, req.english, actor.id)
+
+
+@router.post('/translations/{key}/undo')
+def undo_translation(key: str, db: Session = Depends(get_db), actor: Principal = Depends(get_current_user)):
+    """Put the machine's English back for a corrected line."""
+    require_roles(actor, ('admin', 'tutor'))
+    from backend.modules.curriculum.translation_admin import undo
+    return undo(db, key, actor.id)
+
+
 @router.get('/word-glosses')
 def word_gloss_queue(status: str = 'pending', q: str = '', limit: int = 50, offset: int = 0,
                      db: Session = Depends(get_db), actor: Principal = Depends(get_current_user)):

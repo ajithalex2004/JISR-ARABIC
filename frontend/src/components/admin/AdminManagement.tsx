@@ -12,6 +12,7 @@ import { NativeAudioAdmin } from './NativeAudioAdmin';
 import { UpgradeReportAdmin } from './UpgradeReportAdmin';
 import { PageRereadAdmin } from './PageRereadAdmin';
 import { FeedbackAdmin } from './FeedbackAdmin';
+import { TranslationsAdmin } from './TranslationsAdmin';
 
 type TabProps = { openParent: (email: string) => void; parentQuery: string };
 
@@ -26,6 +27,7 @@ const TABS = [
   { key: 'content', label: 'Content', render: () => <ContentProgress /> },
   { key: 'booklets', label: 'Study booklets', render: () => <BookletsAdmin /> },
   { key: 'pages', label: 'Page re-reading', render: () => <PageRereadAdmin /> },
+  { key: 'translations', label: 'Translations', render: () => <TranslationsAdmin /> },
   { key: 'audio', label: 'Native audio', render: () => <NativeAudioAdmin /> },
   { key: 'words', label: 'Word meanings', render: () => <WordReviewQueue /> },
   { key: 'health', label: 'System health', render: () => <SystemHealth /> },

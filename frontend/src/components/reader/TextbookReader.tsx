@@ -594,12 +594,17 @@ export const TextbookReader: React.FC<TextbookReaderProps> = ({
               {/* 2. Interactive Arabic Text with Word Audio & English Translations (visible in split or text mode) */}
               {(viewMode === 'split' || viewMode === 'text') && (
                 <div className="space-y-4 order-2">
-                  <div className="flex items-center justify-between text-xs font-bold text-slate-700 bg-emerald-50 p-2 border border-emerald-300">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-700 bg-emerald-50 p-2 border border-emerald-300">
                     <span className="flex items-center gap-1.5 text-emerald-950">
                       <Volume2 className="w-3.5 h-3.5 text-emerald-800" />
                       <span>النص التفاعلي والترجمة الإنجليزية (Interactive Text & Translation)</span>
                     </span>
-                    <span className="text-[10px] text-emerald-800 font-sans">Click any word for audio</span>
+                    {/* Keeps flashing so learners notice what a word click opens. */}
+                    <span role="note"
+                      className="hint-flash inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border-2 border-amber-500 text-xs sm:text-sm font-black font-sans leading-snug max-w-[22rem]">
+                      <Volume2 className="w-4 h-4 shrink-0" />
+                      <span>Click any word for Pronunciation, Grammar and How to Split &amp; Write it</span>
+                    </span>
                   </div>
 
                   <div className="space-y-3.5 max-h-[750px] overflow-y-auto pr-1">

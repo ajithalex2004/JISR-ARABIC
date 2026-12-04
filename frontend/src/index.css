@@ -301,6 +301,18 @@ html {
   25% { transform: translateX(-4px); }
   75% { transform: translateX(4px); }
 }
+/* Read & Decode's "Click any word for ..." hint: a bright badge that keeps flashing so the
+   learner notices it. */
+@keyframes hint-flash {
+  0%, 100% { background-color: #fde047; box-shadow: 0 0 0 0 rgba(234, 179, 8, 0.7); }
+  50% { background-color: #fef9c3; box-shadow: 0 0 0 6px rgba(234, 179, 8, 0); }
+}
+.hint-flash {
+  background-color: #fde047;
+  color: #713f12;
+  animation: hint-flash 1.2s ease-in-out infinite;
+}
 @media (prefers-reduced-motion: reduce) {
   .animate-\[shake_0\.3s\] { animation: none !important; }
+  .hint-flash { animation: none !important; }
 }

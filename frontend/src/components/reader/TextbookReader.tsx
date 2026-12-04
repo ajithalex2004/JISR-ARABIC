@@ -8,6 +8,7 @@ import { AlignedEnglish } from '../audio/AlignedSentence';
 import { AlignmentChunk } from '../../services/alignment';
 import { localWordIndex } from '../../services/playbackWords';
 import { User, ChildProfile } from '../../types';
+import { PhoneTip, isPhoneScreen } from '../common/PhoneTip';
 
 interface TextbookReaderProps {
   user?: User | null;
@@ -97,7 +98,9 @@ export const TextbookReader: React.FC<TextbookReaderProps> = ({
   const [pageData, setPageData] = useState<any>(null);
   const [coverageReport, setCoverageReport] = useState<any>(null);
   const [showCoverageModal, setShowCoverageModal] = useState<boolean>(false);
-  const [viewMode, setViewMode] = useState<'split' | 'text' | 'image'>('split');
+  // Phones start with the text and translation (the side-by-side view needs a wider screen);
+  // the book page is one tap away.
+  const [viewMode, setViewMode] = useState<'split' | 'text' | 'image'>(() => (isPhoneScreen() ? 'text' : 'split'));
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [chapters, setChapters] = useState<Array<{ page: number; title: string; locked?: boolean }>>([]);
   // Read & Decode: each book's free first chapter is open to everyone; other pages need the term unlocked.
@@ -344,6 +347,7 @@ export const TextbookReader: React.FC<TextbookReaderProps> = ({
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-6 space-y-6">
+      <PhoneTip />
       {/* Top Header & Pagination */}
       <div className="sharp-card p-4 border-b-2 border-slate-900 bg-white flex flex-wrap justify-between items-center gap-4">
         <div>
@@ -396,7 +400,7 @@ export const TextbookReader: React.FC<TextbookReaderProps> = ({
           <div className="flex border border-slate-300 bg-slate-100 p-0.5 text-xs font-bold mr-2">
             <button
               onClick={() => setViewMode('split')}
-              className={`px-2.5 py-1 transition-all ${
+              className={`hidden md:inline-block px-2.5 py-1 transition-all ${
                 viewMode === 'split' ? 'bg-emerald-900 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
               }`}
             >

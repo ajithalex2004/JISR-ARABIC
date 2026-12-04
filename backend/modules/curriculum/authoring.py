@@ -147,8 +147,9 @@ def _translate_ar_to_en(text_ar: str) -> str:
     return ""
 
 
-# v2: instructions to the pupil are phrased as commands ("Look at…"), not "I look at…".
-_TRANSLATION_KEY = "translation:ar-en:v2:"
+# v3: instructions to the pupil are phrased as commands ("Look at…"), not "I look at…", also after
+# a time phrase ("Before listening, look at…").
+_TRANSLATION_KEY = "translation:ar-en:v3:"
 _TRANSLATION_TTL = 30 * 24 * 3600
 _AI_TRANSLATION_BATCH = 40
 _AI_TRANSLATION_SYSTEM = (
@@ -181,6 +182,29 @@ def _first_arabic_word(line: str) -> str:
     return word.replace("إ", "أ").replace("آ", "أ")
 
 
+_TIME_WORDS = ("قبل", "بعد", "أثناء", "اثناء", "عند", "خلال")
+_EN_TIME = re.compile(r"^(\W*(?:Before|After|While|During|When|Upon|On)\b[^,:]{0,60}[,:]\s*)(?:I|you)\s+(?:will\s+)?(\w)", re.I)
+
+
+def _timed_instruction(arabic: str, english: str):
+    """'Before listening, I/you look at…' → 'Before listening, look at…' when the Arabic is a time
+    phrase (قبل / بعد / أثناء …) followed by an instruction verb; None for any other line."""
+    words = [_first_arabic_word(w) for w in _ARABIC_MARKS.sub("", arabic or "").split()[:4]]
+    if not words or words[0].lstrip("و") not in _TIME_WORDS:
+        return None
+    if not any(w.startswith(_INSTRUCTION_VERBS) for w in words[1:]):
+        return None
+    m = _EN_TIME.match(english)
+    if not m:
+        return None
+    first = m.group(2).upper() if m.group(1).rstrip().endswith(":") else m.group(2).lower()   # "Before Reading: Take…"
+    out = m.group(1) + first + english[m.end():]
+    out = re.sub(r"([.!?]\s+)(?:I|you)\s+(?!will\b)(\w)", lambda x: x.group(1) + x.group(2).upper(), out)   # next sentence
+    out = re.sub(r"\b(and|then|or),?\s+(?:I|you)\s+(?!will\b)", lambda x: x.group(1) + " ", out)
+    swaps = {"I": "you", "my": "your", "me": "you", "myself": "yourself", "mine": "yours"}
+    return re.sub(r"\b(I|my|me|myself|mine)\b", lambda x: swaps[x.group(1)], out)
+
+
 def as_instruction(arabic: str, english: str) -> str:
     """An instruction line's English as a command: "I look at the pictures, and I write the name of the
     place I will choose." → "Look at the pictures, and write the name of the place you will choose."
@@ -188,6 +212,11 @@ def as_instruction(arabic: str, english: str) -> str:
     if not english:
         return english
     if not _first_arabic_word(arabic).startswith(_INSTRUCTION_VERBS):
+        # A time phrase first ("قَبْلَ الاسْتِمَاعِ أَتَأَمَّلُ الرُّسُومَاتِ." / "Before listening, I look at the
+        # pictures."): the instruction follows it → "Before listening, look at the pictures."
+        timed = _timed_instruction(arabic, english)
+        if timed is not None:
+            return timed
         # A label first ("قبل القراءة: أُلْقِي نَظْرَةً…" / "Before Reading: I take a quick glance…").
         if ":" in arabic and ":" in english:
             ar_rest, en_head, en_rest = arabic.split(":", 1)[1], *english.split(":", 1)

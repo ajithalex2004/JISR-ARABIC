@@ -30,7 +30,8 @@ class PageTranslationTest(unittest.TestCase):
                 patch("backend.ai.gateway.generate", side_effect=fake_generate), \
                 patch.object(authoring, "_translate_ar_to_en", side_effect=AssertionError("web translator not needed")):
             first = authoring.translate_paragraphs(PAGE)
-            self.assertEqual(first, ["I ask my classmates about the holiday:", "Where were you?\nWhen did you come back?"])
+            # An instruction to the pupil is phrased as a command ("I ask my…" → "Ask your…").
+            self.assertEqual(first, ["Ask your classmates about the holiday:", "Where were you?\nWhen did you come back?"])
             self.assertEqual(len(calls), 1)
             self.assertEqual(calls[0].feature, "page_translation")
             # Cached: the page costs nothing the second time, even after a restart (memory cleared).
@@ -45,6 +46,29 @@ class PageTranslationTest(unittest.TestCase):
         self.assertEqual(result, ["", ""])
         self.assertNotIn("Lesson text", "".join(result))
 
+
+    def test_instructions_become_commands_and_passages_keep_their_i(self):
+        f = authoring.as_instruction
+        self.assertEqual(f("أَنْظُرُ إِلَى الصُّوَرِ فِي الأَسْفَلِ، وَأَكْتُبُ اسْمَ المَكَانِ الَّذِي سَأَخْتَارُهُ.",
+                           "I look at the pictures below, and I write the name of the place I will choose."),
+                         "Look at the pictures below, and write the name of the place you will choose.")
+        self.assertEqual(f("أَخْتَارُ وَأَتَحَدَّثُ (نَشَاطٌ ثُنَائِيٌّ)", "I choose and speak (pair activity)"),
+                         "Choose and speak (pair activity)")
+        self.assertEqual(f("أَسْتَمِعُ", "I listen"), "Listen")
+        self.assertEqual(f("٢ أُلَوِّنُ الصُّورَةَ", "2. I color the picture"), "2. Color the picture")
+        self.assertEqual(f("قَبْلَ القِرَاءَةِ: أُلْقِي نَظْرَةً سَرِيعَةً. أُحَاوِلُ أَنْ أَتَعَرَّفَ",
+                           "Before Reading: I take a quick glance. I attempt to deduce the idea."),
+                         "Before Reading: Take a quick glance. Attempt to deduce the idea.")
+        # A reading passage is a person speaking: unchanged.
+        self.assertEqual(f("قَضَيْتُ إِجَازَتِي الصَّيْفِيَّةَ", "I spent my summer vacation"), "I spent my summer vacation")
+
+    def test_the_web_translators_follow_the_same_rule(self):
+        with patch("backend.ai.gateway.available", return_value=False), \
+                patch.object(authoring, "_translate_ar_to_en", return_value="I write my name"):
+            self.assertEqual(authoring.translate_paragraphs(["أَكْتُبُ اسْمِي"]), ["Write your name"])
+
+    def test_old_saved_translations_are_not_reused(self):
+        self.assertTrue(authoring._translation_key("أكتب").startswith("translation:ar-en:v2:"))
 
 if __name__ == "__main__":
     unittest.main()

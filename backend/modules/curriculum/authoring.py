@@ -147,15 +147,64 @@ def _translate_ar_to_en(text_ar: str) -> str:
     return ""
 
 
-_TRANSLATION_KEY = "translation:ar-en:v1:"
+# v2: instructions to the pupil are phrased as commands ("Look at…"), not "I look at…".
+_TRANSLATION_KEY = "translation:ar-en:v2:"
 _TRANSLATION_TTL = 30 * 24 * 3600
 _AI_TRANSLATION_BATCH = 40
 _AI_TRANSLATION_SYSTEM = (
     "You translate lines of a UAE school Arabic textbook (Ministry of Education, CBSE Arabic) into clear, "
     "natural English for non-native child learners and their parents. Translate every line faithfully, "
     "keep numbering and punctuation, do not add explanations, and return exactly one translation per line, "
-    "in the same order."
+    "in the same order. The textbook words its instructions to the pupil in the first person (أنظر = I look, "
+    "أكتب = I write, أستمع = I listen): translate those instruction lines, headings and exercise items as "
+    "English commands, the way an English textbook does — 'Look at the pictures below and write the name of "
+    "the place you will choose.', 'Listen', 'Choose and speak (pair activity)' — with 'you/your' for the pupil. "
+    "Keep the first person in reading passages, stories, dialogues and poems, where a person really speaks."
 )
+
+
+# Instruction verbs the textbook writes in the first person ("I look", "I write"); a line that starts
+# with one is an instruction to the pupil, put into English as a command ("Look", "Write").
+_INSTRUCTION_VERBS = (
+    "أنظر", "أكتب", "أقرأ", "أستمع", "أتحدث", "أختار", "أجيب", "ألون", "أصل", "أكمل", "أرتب", "أحدد",
+    "أتتبع", "أضع", "أحاول", "ألقي", "أحوط", "أميز", "أتأمل", "أشير", "أردد", "أسأل", "أصنف", "أبحث",
+    "أستخرج", "أملأ", "أرسم", "أطابق", "أقارن", "أعبر", "أناقش", "أتعاون", "أفكر", "ألاحظ", "أحلل",
+    "أنسخ", "أعيد", "أصحح", "أستنتج", "أربط", "أتدرب", "أقرأ", "أنطق", "أشاهد", "أتعرف", "أعد", "أجمع",
+)
+_ARABIC_MARKS = re.compile(r"[\u064B-\u065F\u0670\u0640]")
+
+
+def _first_arabic_word(line: str) -> str:
+    bare = _ARABIC_MARKS.sub("", line or "")
+    bare = re.sub(r"^[\s\d٠-٩\-–.)(*•:،]+", "", bare)          # a leading item number or bullet
+    word = re.split(r"[\s،,:؛.؟!]", bare, maxsplit=1)[0]
+    return word.replace("إ", "أ").replace("آ", "أ")
+
+
+def as_instruction(arabic: str, english: str) -> str:
+    """An instruction line's English as a command: "I look at the pictures, and I write the name of the
+    place I will choose." → "Look at the pictures, and write the name of the place you will choose."
+    Any other line is returned unchanged."""
+    if not english:
+        return english
+    if not _first_arabic_word(arabic).startswith(_INSTRUCTION_VERBS):
+        # A label first ("قبل القراءة: أُلْقِي نَظْرَةً…" / "Before Reading: I take a quick glance…").
+        if ":" in arabic and ":" in english:
+            ar_rest, en_head, en_rest = arabic.split(":", 1)[1], *english.split(":", 1)
+            if _first_arabic_word(ar_rest).startswith(_INSTRUCTION_VERBS):
+                return en_head + ":" + as_instruction(ar_rest, en_rest)
+        return english
+    m = re.match(r"^(\W*(?:\d+\s*[.)-]\s*)?)I\s+(?:will\s+)?(\w)", english)
+    if not m:
+        return english
+    out = m.group(1) + m.group(2).upper() + english[m.end():]
+    out = re.sub(r"([.!?]\s+)I\s+(?!will\b)(\w)", lambda x: x.group(1) + x.group(2).upper(), out)   # next sentence
+    out = re.sub(r"\b(and|then|or),?\s+I\s+(?!will\b)", lambda x: x.group(1) + " ", out)
+    out = re.sub(r",\s+(?:then\s+)?I\s+(?=[a-z])", ", ", out)
+    swaps = {"I": "you", "my": "your", "me": "you", "myself": "yourself", "mine": "yours", "I'm": "you're", "am": "are"}
+    out = re.sub(r"\b(I'm|I|my|me|myself|mine)\b", lambda x: swaps[x.group(1)], out)
+    out = re.sub(r"\byou am\b", "you are", out)
+    return out
 
 
 def _translation_key(line: str) -> str:
@@ -288,6 +337,7 @@ def translate_paragraphs(paragraphs: list[str]) -> list[str]:
     unique = list(dict.fromkeys(line for lines in split for line in lines))
     known = {line: _cached_translation(line) for line in unique}
     for ar, en in _translate_lines_ai([line for line in unique if not known[line]]).items():
+        en = as_instruction(ar, en)
         known[ar] = en
         _store_translation(ar, en)
     missing = [line for lines in split for line in lines if not known.get(line)]
@@ -295,7 +345,7 @@ def translate_paragraphs(paragraphs: list[str]) -> list[str]:
         with ThreadPoolExecutor(max_workers=min(8, len(missing))) as pool:
             for ar, en in zip(missing, pool.map(_translate_ar_to_en, missing)):
                 if en:
-                    known[ar] = en
+                    known[ar] = as_instruction(ar, en)
     english = []
     for lines in split:
         found = [known.get(line, "") for line in lines]

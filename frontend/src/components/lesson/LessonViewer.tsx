@@ -15,6 +15,7 @@ import { RootTreeExplorer } from '../learning/RootTreeExplorer';
 import { AlignedSentence } from '../audio/AlignedSentence';
 import { useAlignments } from '../../services/alignment';
 import { UpgradeCard } from '../payment/UpgradeCard';
+import { PhoneTip } from '../common/PhoneTip';
 
 const splitPageLines = (text: string) => text.split('\n').map((l) => l.trim()).filter(Boolean);
 
@@ -495,6 +496,7 @@ export const LessonViewer: React.FC<LessonViewerProps> = ({
       {/* TAB 2: COMPREHENSIVE CHAPTER 1 READING & ALL 10 PAGES (Pages 6-15) */}
       {activeTab === 'studio' && (
         <div className="space-y-5">
+          <PhoneTip />
           {/* Chapter 1 Overview & Book Reader Link */}
           <div className="sharp-card p-4 bg-emerald-50/70 border-2 border-emerald-900 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>

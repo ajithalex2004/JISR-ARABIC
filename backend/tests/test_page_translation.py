@@ -59,6 +59,16 @@ class PageTranslationTest(unittest.TestCase):
         self.assertEqual(f("قَبْلَ القِرَاءَةِ: أُلْقِي نَظْرَةً سَرِيعَةً. أُحَاوِلُ أَنْ أَتَعَرَّفَ",
                            "Before Reading: I take a quick glance. I attempt to deduce the idea."),
                          "Before Reading: Take a quick glance. Attempt to deduce the idea.")
+        # A time phrase before the instruction.
+        self.assertEqual(f("قَبْلَ الاسْتِمَاعِ أَتَأَمَّلُ الرُّسُومَاتِ.", "Before listening, you look at the pictures."),
+                         "Before listening, look at the pictures.")
+        self.assertEqual(f("بَعْدَ الاسْتِمَاعِ أُجِيبُ عَنِ الأَسْئِلَةِ وَأُنَاقِشُ زُمَلَائِي.",
+                           "After listening, I answer the questions and I discuss with my classmates."),
+                         "After listening, answer the questions and discuss with your classmates.")
+        self.assertEqual(f("بَعْدَ المُحَادَثَةِ: أُجِيبُ عَنْ أَسْئِلَةِ زُمَلَائِي", "After the conversation: I answer my classmates' questions"),
+                         "After the conversation: Answer your classmates' questions")
+        # ...but not a story that happens to start with a time phrase.
+        self.assertEqual(f("قَبْلَ النَّوْمِ قَرَأْتُ قِصَّةً", "Before sleeping, I read a story"), "Before sleeping, I read a story")
         # A reading passage is a person speaking: unchanged.
         self.assertEqual(f("قَضَيْتُ إِجَازَتِي الصَّيْفِيَّةَ", "I spent my summer vacation"), "I spent my summer vacation")
 
@@ -68,7 +78,7 @@ class PageTranslationTest(unittest.TestCase):
             self.assertEqual(authoring.translate_paragraphs(["أَكْتُبُ اسْمِي"]), ["Write your name"])
 
     def test_old_saved_translations_are_not_reused(self):
-        self.assertTrue(authoring._translation_key("أكتب").startswith("translation:ar-en:v2:"))
+        self.assertTrue(authoring._translation_key("أكتب").startswith("translation:ar-en:v3:"))
 
 if __name__ == "__main__":
     unittest.main()

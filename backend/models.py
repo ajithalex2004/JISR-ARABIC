@@ -600,6 +600,9 @@ class UserFeedback(Base):
     contact_email = Column(String(255), nullable=True)
     grade = Column(Integer, default=5)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    page = Column(String(200), nullable=True)            # where the app was when it was sent (view or address)
+    status = Column(String(20), nullable=True)           # new (empty) | fixed
+    resolved_at = Column(DateTime, nullable=True)
 
 
 class DocumentSolutionCache(Base):

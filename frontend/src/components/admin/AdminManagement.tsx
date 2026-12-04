@@ -11,12 +11,14 @@ import { BookletsAdmin } from './BookletsAdmin';
 import { NativeAudioAdmin } from './NativeAudioAdmin';
 import { UpgradeReportAdmin } from './UpgradeReportAdmin';
 import { PageRereadAdmin } from './PageRereadAdmin';
+import { FeedbackAdmin } from './FeedbackAdmin';
 
 type TabProps = { openParent: (email: string) => void; parentQuery: string };
 
 const TABS = [
   { key: 'students', label: 'Students', render: ({ openParent }: TabProps) => <StudentsAdmin onOpenParent={openParent} /> },
   { key: 'parents', label: 'Parents', render: ({ parentQuery }: TabProps) => <ParentsAdmin initialQuery={parentQuery} /> },
+  { key: 'feedback', label: 'Feedback', render: () => <FeedbackAdmin /> },
   { key: 'payments', label: 'Payments', render: () => <PaymentsAdmin /> },
   { key: 'upgrades', label: 'Upgrade prompts', render: () => <UpgradeReportAdmin /> },
   { key: 'subscriptions', label: 'Subscriptions', render: () => <SubscriptionsAdmin /> },

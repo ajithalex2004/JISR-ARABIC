@@ -599,7 +599,12 @@ export const TextbookReader: React.FC<TextbookReaderProps> = ({
                       <Volume2 className="w-3.5 h-3.5 text-emerald-800" />
                       <span>النص التفاعلي والترجمة الإنجليزية (Interactive Text & Translation)</span>
                     </span>
-                    <span className="text-[10px] text-emerald-800 font-sans">Click any word for audio</span>
+                    {/* Flashes for a few seconds on every page (key restarts it), then stays highlighted. */}
+                    <span key={`${currentEditionId}-${currentPage}`} role="note"
+                      className="hint-flash shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full border-2 border-amber-500 text-xs font-extrabold font-sans">
+                      <Volume2 className="w-3.5 h-3.5" />
+                      Click any word for audio
+                    </span>
                   </div>
 
                   <div className="space-y-3.5 max-h-[750px] overflow-y-auto pr-1">
